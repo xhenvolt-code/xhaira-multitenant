@@ -61,10 +61,33 @@ export default function ProductsPage() {
     if (filterType) result = result.filter(p => p.product_type === filterType);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      result = result.filter(p => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+      result = result.filter(p => (p.name || '').toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
     }
     return result;
   }, [products, filterType, searchQuery]);
+
+  const filteredLoanProducts = useMemo(() => {
+    if (filterType && filterType !== 'LOAN') return [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return loanProducts;
+    return loanProducts.filter(product =>
+      (product.name || '').toLowerCase().includes(q) ||
+      (product.description || '').toLowerCase().includes(q)
+    );
+  }, [loanProducts, filterType, searchQuery]);
+
+  const openCreateForm = () => {
+    if (showForm) {
+      setShowForm(false);
+      setEditingLoanProductId(null);
+      resetForm();
+      return;
+    }
+    setEditingLoanProductId(null);
+    resetForm();
+    setShowForm(true);
+    window.setTimeout(() => document.getElementById('product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -149,6 +172,7 @@ export default function ProductsPage() {
 
   const totalRevenue = products.reduce((s, p) => s + parseFloat(p.total_revenue || 0), 0);
   const activeProducts = products.filter(p => p.status === 'active').length;
+  const activeLoanProducts = loanProducts.filter(product => product.is_active).length;
   const typeCounts = PRODUCT_TYPE_KEYS.reduce((acc, t) => {
     acc[t] = products.filter(p => p.product_type === t).length;
     return acc;
@@ -162,61 +186,20 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Products</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {activeProducts} active · {products.length} total · {formatAmount(totalRevenue)} revenue
+            {activeProducts + activeLoanProducts} active · {products.length + loanProducts.length} total · {formatAmount(totalRevenue)} revenue
           </p>
         </div>
-        <button onClick={() => {
-          if (showForm) {
-            setShowForm(false);
-            setEditingLoanProductId(null);
-            resetForm();
-          } else {
-            setEditingLoanProductId(null);
-            resetForm();
-            setShowForm(true);
-          }
-        }}
+        <button onClick={openCreateForm}
           className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium transition">
           <Plus className="w-4 h-4" /> New Product
         </button>
       </div>
 
-      {loanProducts.length > 0 && (
-        <section className="bg-card rounded-xl border border-border p-5 space-y-3">
-          <div>
-            <h2 className="font-semibold text-foreground">Loan Products</h2>
-            <p className="text-sm text-muted-foreground">Products available when members apply for loans.</p>
-          </div>
-          <div className="flex flex-col gap-3">
-            {loanProducts.map(product => (
-              <div key={product.id} className="rounded-lg border border-border p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-medium text-foreground">{product.name}</h3>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${product.is_active ? STATUS_STYLES.active : STATUS_STYLES.archived}`}>
-                    {product.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
-                {product.description && <p className="text-sm text-muted-foreground mt-1">{product.description}</p>}
-                <button type="button" onClick={() => editLoanProduct(product)}
-                  className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted">
-                  <Pencil className="h-4 w-4" /> Edit
-                </button>
-                <div className="text-xs text-muted-foreground mt-3 space-y-1">
-                  <p>Interest: {product.interest_rate}% p.a. · Duration: {product.duration} {String(product.duration_unit || 'MONTHS').toLowerCase()}</p>
-                  <p>Repayment: {product.repayment_cycle || 'Not specified'}</p>
-                  <p>Range: {formatAmount(product.min_amount, product.currency)} – {formatAmount(product.max_amount, product.currency)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* Type Filter Chips */}
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setFilterType('')}
           className={`px-3 py-1.5 text-xs rounded-full font-medium transition ${!filterType ? 'bg-blue-600 text-white' : 'bg-muted text-muted-foreground hover:bg-blue-50 hover:text-blue-600'}`}>
-          All ({products.length})
+          All ({products.length + loanProducts.length})
         </button>
         {PRODUCT_TYPE_KEYS.map(t => {
           const Icon = TYPE_ICONS[t];
@@ -236,6 +219,46 @@ export default function ProductsPage() {
         <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
           placeholder="Search products..." className="w-full pl-9 pr-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm" />
       </div>
+
+      {(filterType === '' || filterType === 'LOAN') && (filteredLoanProducts.length > 0 || (filterType === 'LOAN' && !loading)) && (
+        <section className="bg-card rounded-xl border border-border p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-foreground">Loan Products</h2>
+              <p className="text-sm text-muted-foreground">Products available when members apply for loans.</p>
+            </div>
+            <span className="text-xs text-muted-foreground">{filteredLoanProducts.length} shown</span>
+          </div>
+          {filteredLoanProducts.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              {searchQuery ? 'No loan products match your search.' : 'No loan products yet. Create a loan product to make it available in applications.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {filteredLoanProducts.map(product => (
+                <div key={product.id} className="rounded-lg border border-border p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-medium text-foreground">{product.name}</h3>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${product.is_active ? STATUS_STYLES.active : STATUS_STYLES.archived}`}>
+                      {product.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  {product.description && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{product.description}</p>}
+                  <div className="text-xs text-muted-foreground mt-3 space-y-1">
+                    <p>Interest: {product.interest_rate}% p.a. · Duration: {product.duration} {String(product.duration_unit || 'MONTHS').toLowerCase()}</p>
+                    <p>Repayment: {product.repayment_cycle || 'Not specified'}</p>
+                    <p>Range: {formatAmount(product.min_amount, product.currency)} – {formatAmount(product.max_amount, product.currency)}</p>
+                  </div>
+                  <button type="button" onClick={() => editLoanProduct(product)}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -367,10 +390,10 @@ export default function ProductsPage() {
       {loading ? (
         <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" /></div>
       ) : filteredProducts.length === 0 ? (
-        filterType === 'LOAN' && loanProducts.length > 0 ? null : <div className="text-center py-16 text-muted-foreground">
+        filterType === 'LOAN' || filteredLoanProducts.length > 0 ? null : <div className="text-center py-16 text-muted-foreground">
           <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">{filterType ? `No ${PRODUCT_TYPES[filterType]?.label} products` : 'No products yet'}</p>
-          <p className="text-sm mt-1">Create your first product to get started</p>
+          <p className="font-medium">{searchQuery ? 'No products match your search' : filterType ? `No ${PRODUCT_TYPES[filterType]?.label} products` : 'No products yet'}</p>
+          <p className="text-sm mt-1">{searchQuery ? 'Try another name or description.' : 'Create your first product to get started'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

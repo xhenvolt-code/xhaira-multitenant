@@ -6,7 +6,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // GET /api/loans/[id] — Loan detail with schedule, guarantors, disbursement info
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'finance.view');
+    const perm = await requirePermission(request, 'loans.view');
     if (perm instanceof NextResponse) return perm;
     const { auth } = perm;
     return await runWithOrganizationContext(auth.organizationId, async () => {

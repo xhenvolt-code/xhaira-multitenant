@@ -6,7 +6,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // GET /api/loans/[id]/guarantors — List guarantors for a loan
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'finance.view');
+    const perm = await requirePermission(request, 'loans.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -23,7 +23,7 @@ export async function GET(request, { params }) {
 // POST /api/loans/[id]/guarantors — Add a guarantor
 export async function POST(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'finance.manage');
+    const perm = await requirePermission(request, 'loans.manage');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -59,7 +59,7 @@ export async function POST(request, { params }) {
 // DELETE /api/loans/[id]/guarantors — Remove a guarantor (body: { guarantor_id })
 export async function DELETE(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'finance.manage');
+    const perm = await requirePermission(request, 'loans.manage');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

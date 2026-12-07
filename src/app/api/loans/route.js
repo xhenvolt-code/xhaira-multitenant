@@ -7,7 +7,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // GET /api/loans — List loans with filters
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'finance.view');
+    const perm = await requirePermission(request, 'loans.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -74,7 +74,7 @@ export async function GET(request) {
 // POST /api/loans — Apply for a loan
 export async function POST(request) {
   try {
-    const perm = await requirePermission(request, 'finance.manage');
+    const perm = await requirePermission(request, 'loans.manage');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

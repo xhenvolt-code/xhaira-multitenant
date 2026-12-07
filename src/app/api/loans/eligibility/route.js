@@ -7,7 +7,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // Check loan eligibility for a member before applying
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'finance.view');
+    const perm = await requirePermission(request, 'loans.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

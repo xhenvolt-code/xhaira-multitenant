@@ -10,7 +10,7 @@ import { getSession } from '@/lib/session.js';
 import { logRouteAccess, extractRequestMetadata } from '@/lib/audit.js';
 import { query } from '@/lib/db.js';
 import { getUserPermissions, getUserHierarchyLevel, getUserAuthorityLevel } from '@/lib/permissions.js';
-import { enterOrganizationContext } from '@/lib/organization-context.js';
+import { enterOrganizationContext, runWithOrganizationContext } from '@/lib/organization-context.js';
 
 export async function GET(request) {
   try {
@@ -119,9 +119,9 @@ export async function GET(request) {
       authorityLevel = 100;
     } else {
       [permissions, hierarchyLevel, authorityLevel] = await Promise.all([
-        getUserPermissions(user.id),
-        getUserHierarchyLevel(user.id),
-        getUserAuthorityLevel(user.id),
+        runWithOrganizationContext(session.organizationId, () => getUserPermissions(user.id)),
+        runWithOrganizationContext(session.organizationId, () => getUserHierarchyLevel(user.id)),
+        runWithOrganizationContext(session.organizationId, () => getUserAuthorityLevel(user.id)),
       ]);
     }
 

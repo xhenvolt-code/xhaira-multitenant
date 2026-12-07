@@ -106,7 +106,7 @@ export const menuItems = [
     category: 'sections',
     module: 'loans',
     submenu: [
-      { label: 'All Loans',         href: '/app/loans',               description: 'Loan applications & management',     permission: 'finance.view' },
+      { label: 'All Loans',         href: '/app/loans',               description: 'Loan applications & management',     permission: 'loans.view' },
       { label: 'Loan Products',     href: '/app/products?type=LOAN',  description: 'Interest-based lending products',    permission: 'products.view' },
       { label: 'Loan Rules',        href: '/app/sacco-rules',         description: 'Configurable SACCO policy engine',   permission: 'finance.manage' },
     ],
@@ -245,7 +245,7 @@ export const menuItems = [
 export const quickAccessLinks = [
   { id: 'dashboard',    label: 'Dashboard',    icon: Home,     href: '/app/dashboard',    permission: 'dashboard.view' },
   { id: 'members',      label: 'Members',      icon: Users,    href: '/app/members',      permission: 'members.view' },
-  { id: 'loans',        label: 'Loans',        icon: Banknote, href: '/app/loans',        permission: 'finance.view' },
+  { id: 'loans',        label: 'Loans',        icon: Banknote, href: '/app/loans',        permission: 'loans.view' },
   { id: 'transactions', label: 'Transactions', icon: DollarSign, href: '/app/transactions', permission: 'finance.view' },
 ];
 

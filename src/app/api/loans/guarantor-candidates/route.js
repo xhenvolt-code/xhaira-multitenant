@@ -14,7 +14,7 @@ function escapeLikePrefix(value) {
 
 export async function GET(request) {
   try {
-    const permission = await requirePermission(request, 'finance.view');
+    const permission = await requirePermission(request, 'loans.view');
     if (permission instanceof NextResponse) return permission;
 
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {

@@ -7,7 +7,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // Body (optional): { approved_amount: number }
 export async function POST(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'finance.manage');
+    const perm = await requirePermission(request, 'loans.manage');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

@@ -4,6 +4,7 @@ import { requirePermission, hasPermission } from '@/lib/permissions.js';
 import { Events } from '@/lib/events.js';
 import { sanitizeSystemRecord } from '@/lib/rbac.js';
 import { validateProduct, PRODUCT_TYPE_KEYS } from '@/lib/product-types.js';
+import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 // GET /api/products
 export async function GET(request) {
@@ -35,10 +36,13 @@ export async function GET(request) {
     }
     sql += ` ORDER BY s.created_at DESC`;
 
-    const result = await query(sql, params);
+    const result = await runWithOrganizationContext(auth.organizationId, () => query(sql, params));
 
     // Backend enforcement: strip financial fields for users without finance.view
-    const hasFinanceAccess = await hasPermission(auth.userId, 'finance', 'view', auth.role);
+    const hasFinanceAccess = await runWithOrganizationContext(
+      auth.organizationId,
+      () => hasPermission(auth.userId, 'finance', 'view', auth.role)
+    );
     const data = hasFinanceAccess ? result.rows : result.rows.map(sanitizeSystemRecord);
 
     return NextResponse.json({ success: true, data });
@@ -69,7 +73,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: errors[0], errors }, { status: 400 });
     }
 
-    const result = await query(
+    const result = await runWithOrganizationContext(auth.organizationId, () => query(
       `INSERT INTO systems (
         organization_id, created_by,
         name, description, version, status, product_type,
@@ -96,9 +100,11 @@ export async function POST(request) {
         currency || 'UGX',
         price || null,
       ]
-    );
+    ));
 
-    await Events.productCreated(result.rows[0].id, result.rows[0].name, auth.userId);
+    await runWithOrganizationContext(auth.organizationId, () =>
+      Events.productCreated(result.rows[0].id, result.rows[0].name, auth.userId)
+    );
     return NextResponse.json({ success: true, data: result.rows[0] }, { status: 201 });
   } catch (error) {
     console.error('[Products] POST error:', error);
@@ -117,7 +123,9 @@ export async function DELETE(request) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'id required' }, { status: 400 });
 
-    await query(`DELETE FROM systems WHERE id = $1 AND organization_id = $2`, [id, auth.organizationId]);
+    await runWithOrganizationContext(auth.organizationId, () =>
+      query(`DELETE FROM systems WHERE id = $1 AND organization_id = $2`, [id, auth.organizationId])
+    );
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('[Products] DELETE error:', error);
