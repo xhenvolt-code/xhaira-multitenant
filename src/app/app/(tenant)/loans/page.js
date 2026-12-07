@@ -31,17 +31,13 @@ function fmtCurrency(amount, currency = 'UGX') {
 }
 
 function downloadLoanApplicationForm(organization = {}) {
-  const fields = [
-    ['Applicant details', ['Full name', 'Membership number', 'National ID / Passport number', 'Date of birth', 'Phone number', 'Email address', 'Residential address', 'Occupation / Business']],
-    ['Loan request', ['Loan product requested', 'Amount requested (UGX)', 'Purpose of the loan', 'Preferred repayment period', 'Preferred repayment frequency', 'Member account for disbursement']],
-    ['Member guarantors', ['For each guarantor: full name, membership number, phone number, guaranteed amount (UGX)', 'Add more guarantors if required by your organization’s loan policy']],
-    ['Outside guarantors (if required)', ['For each guarantor: full name, phone number, national ID / Passport number, address, occupation, relationship to applicant, guaranteed amount (UGX)']],
-    ['Applicant declaration', ['I confirm that the information in this application is complete and accurate.', 'I authorize the organization to verify the information provided and assess my eligibility.', 'I agree to the loan terms and repayment schedule if this application is approved.']],
-  ];
   const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[character]);
-  const logoUrl = /^https?:\/\//i.test(organization.logo_url || '') ? organization.logo_url : '';
+  const candidateLogo = String(organization.logo_url || '').trim();
+  const logoUrl = /^https?:\/\//i.test(candidateLogo) || /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(candidateLogo)
+    ? candidateLogo
+    : '';
   const organizationDetails = [
     organization.organization_code && `Organization code: ${organization.organization_code}`,
     organization.address && `Address: ${organization.address}`,
@@ -49,24 +45,56 @@ function downloadLoanApplicationForm(organization = {}) {
     organization.contact_email && `Email: ${organization.contact_email}`,
     organization.website && `Website: ${organization.website}`,
   ].filter(Boolean).map(detail => `<p>${escapeHtml(detail)}</p>`).join('');
-  const sections = fields.map(([title, items]) => `
-    <section><h2>${escapeHtml(title)}</h2>
-      ${items.map(item => `<div class="field"><label>${escapeHtml(item)}</label><div class="line"></div></div>`).join('')}
-    </section>`).join('');
+  const blank = '<span class="write-line"></span>';
+  const check = label => `<span class="choice"><span class="box"></span>${escapeHtml(label)}</span>`;
+  const table = (title, rows, headings = ['Information', 'Complete this section']) => `
+    <section><h2>${escapeHtml(title)}</h2><table class="${headings.length > 2 ? 'data-table' : 'field-table'}"><thead><tr>${headings.map(heading => `<th>${escapeHtml(heading)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  const applicantTable = table('Applicant details', [
+    ['Full name', blank],
+    ['Membership number', blank],
+    ['National ID / Passport number', blank],
+    ['Gender', `${check('Female')} ${check('Male')} ${check('Other')} <span class="other-line">If other:</span>`],
+    ['Date of birth', blank],
+    ['Phone number', blank],
+    ['Email address', blank],
+    ['Residential address', blank],
+    ['Occupation / Business', blank],
+  ]);
+  const loanTable = table('Loan request', [
+    ['Loan product requested', blank],
+    ['Amount requested (UGX)', blank],
+    ['Purpose of the loan', '<span class="write-line tall"></span>'],
+    ['Preferred repayment period', blank],
+    ['Repayment frequency', `${check('Weekly')} ${check('Biweekly')} ${check('Monthly')} ${check('Other')} <span class="other-line">Specify:</span>`],
+    ['Member account for disbursement', blank],
+  ]);
+  const guarantorRows = (count, outside = false) => Array.from({ length: count }, () => outside
+    ? ['&nbsp;', '&nbsp;', '&nbsp;', '&nbsp;', '&nbsp;']
+    : ['&nbsp;', '&nbsp;', '&nbsp;', '&nbsp;']);
+  const memberGuarantors = table('Member guarantors', guarantorRows(3), ['Full name', 'Membership number', 'Phone number', 'Guaranteed amount (UGX)']);
+  const outsideGuarantors = table('Outside guarantors (if required)', guarantorRows(3, true), ['Full name', 'Phone number', 'National ID / Passport', 'Relationship', 'Guaranteed amount (UGX)']);
+  const declaration = `<section><h2>Applicant declaration</h2><table class="declaration"><tbody>
+    <tr><td>${check('I confirm that the information in this application is complete and accurate.')}</td></tr>
+    <tr><td>${check('I authorize the organization to verify the information provided and assess my eligibility.')}</td></tr>
+    <tr><td>${check('I agree to the loan terms and repayment schedule if this application is approved.')}</td></tr>
+  </tbody></table></section>`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loan Application Form</title>
     <style>
-      *{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172033;max-width:850px;margin:36px auto;padding:0 28px;line-height:1.45}
-      header{text-align:center;border-bottom:2px solid #1d4ed8;padding-bottom:18px;margin-bottom:22px}h1{font-size:25px;margin:0 0 5px}header p{margin:3px 0;color:#475569}.logo{max-width:120px;max-height:72px;object-fit:contain;margin:0 auto 10px}
-      .meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}.meta div{border-bottom:1px solid #64748b;min-height:28px}
-      section{margin:22px 0;break-inside:avoid}h2{font-size:16px;background:#eff6ff;padding:8px 10px;border-left:3px solid #2563eb}
-      .field{margin:12px 0}.field label{display:block;font-size:12px;color:#334155}.line{height:25px;border-bottom:1px solid #94a3b8}
-      .signature{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:35px 0}.signature div{border-top:1px solid #475569;padding-top:6px;font-size:12px}
-      .note{font-size:12px;color:#475569;background:#f8fafc;padding:10px;border:1px solid #e2e8f0}
-      @media print{body{margin:0 auto;padding:0 18px}button{display:none}section{break-inside:avoid}}
-    </style></head><body><header>${logoUrl ? `<img class="logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">` : ''}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1>${organizationDetails}<h2>Loan Application Form</h2><p>Complete all applicable sections and submit to your organization.</p></header>
+      *{box-sizing:border-box}body{font:13px Arial,sans-serif;color:#172033;max-width:900px;margin:32px auto;padding:0 26px;line-height:1.4}
+      header{text-align:center;border-bottom:2px solid #1d4ed8;padding:0 0 16px;margin-bottom:18px}.brand-logo{display:block;max-width:150px;max-height:90px;object-fit:contain;margin:0 auto 10px}h1{font-size:24px;margin:0 0 5px}header p{margin:3px 0;color:#475569}.document-title{margin:13px 0 2px;font-size:19px;color:#172033}
+      .meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}.meta div{border-bottom:1px solid #64748b;min-height:28px}
+      section{margin:18px 0;break-inside:avoid}h2{font-size:14px;background:#eff6ff;padding:7px 9px;border-left:3px solid #2563eb;margin:0}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #94a3b8;padding:7px 8px;vertical-align:middle}th{background:#f8fafc;text-align:left;font-size:11px;color:#334155}.field-table td:first-child{width:34%;font-weight:600;color:#334155}.data-table th{text-align:center}.data-table td{height:38px}.write-line{display:block;min-height:18px;border-bottom:1px solid #cbd5e1}.write-line.tall{min-height:48px}.choice{display:inline-flex;align-items:center;gap:4px;margin:2px 9px 2px 0;white-space:nowrap}.box{display:inline-block;width:12px;height:12px;border:1px solid #334155}.other-line{display:inline-block;min-width:75px;border-bottom:1px solid #cbd5e1;font-size:10px}.declaration td:first-child{width:auto;font-weight:400}
+      .note{font-size:11px;color:#475569;background:#f8fafc;padding:9px;border:1px solid #e2e8f0;margin:14px 0}.signatures td{height:52px;vertical-align:bottom}.signatures td:first-child{width:50%;font-weight:600}
+      button{background:#1d4ed8;color:#fff;border:0;border-radius:5px;padding:9px 14px;font-weight:bold;cursor:pointer}@media print{body{margin:0 auto;padding:0 12px}button{display:none}section{break-inside:avoid}thead{display:table-header-group}tr{break-inside:avoid}}
+      @media(max-width:600px){body{padding:0 10px}th,td{padding:5px 4px;font-size:10px}.choice{margin-right:4px}.box{width:10px;height:10px}}
+    </style></head><body><header>${logoUrl ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">` : ''}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1>${organizationDetails}<h2 class="document-title">Loan Application Form</h2><p>Complete all applicable sections and submit to your organization.</p></header>
     <div class="meta"><div>Applicant name:</div><div>Application date:</div></div>
     <p class="note">The required number and details of guarantors depend on your organization’s loan rules and the selected loan product. Attach any supporting documents requested by your organization.</p>
-    ${sections}<div class="signature"><div>Applicant signature</div><div>Date</div><div>Received by</div><div>Date received</div></div>
+    ${applicantTable}${loanTable}${memberGuarantors}${outsideGuarantors}${declaration}
+    <section><h2>For office use</h2><table><tbody><tr><td>Application received by</td><td>${blank}</td></tr><tr><td>Application status</td><td>${check('Pending')} ${check('Approved')} ${check('Declined')}</td></tr><tr><td>Review notes</td><td><span class="write-line tall"></span></td></tr></tbody></table></section>
+    <table class="signatures"><tbody><tr><td>Applicant signature<br>${blank}</td><td>Date<br>${blank}</td></tr><tr><td>Received by<br>${blank}</td><td>Date received<br>${blank}</td></tr></tbody></table>
     <button onclick="window.print()">Print / Save as PDF</button></body></html>`;
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
