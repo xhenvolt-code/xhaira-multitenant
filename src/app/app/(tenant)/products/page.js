@@ -220,46 +220,6 @@ export default function ProductsPage() {
           placeholder="Search products..." className="w-full pl-9 pr-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm" />
       </div>
 
-      {(filterType === '' || filterType === 'LOAN') && (filteredLoanProducts.length > 0 || (filterType === 'LOAN' && !loading)) && (
-        <section className="bg-card rounded-xl border border-border p-5 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-semibold text-foreground">Loan Products</h2>
-              <p className="text-sm text-muted-foreground">Products available when members apply for loans.</p>
-            </div>
-            <span className="text-xs text-muted-foreground">{filteredLoanProducts.length} shown</span>
-          </div>
-          {filteredLoanProducts.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              {searchQuery ? 'No loan products match your search.' : 'No loan products yet. Create a loan product to make it available in applications.'}
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {filteredLoanProducts.map(product => (
-                <div key={product.id} className="rounded-lg border border-border p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-medium text-foreground">{product.name}</h3>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${product.is_active ? STATUS_STYLES.active : STATUS_STYLES.archived}`}>
-                      {product.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  {product.description && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{product.description}</p>}
-                  <div className="text-xs text-muted-foreground mt-3 space-y-1">
-                    <p>Interest: {product.interest_rate}% p.a. · Duration: {product.duration} {String(product.duration_unit || 'MONTHS').toLowerCase()}</p>
-                    <p>Repayment: {product.repayment_cycle || 'Not specified'}</p>
-                    <p>Range: {formatAmount(product.min_amount, product.currency)} – {formatAmount(product.max_amount, product.currency)}</p>
-                  </div>
-                  <button type="button" onClick={() => editLoanProduct(product)}
-                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted">
-                    <Pencil className="h-4 w-4" /> Edit
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {PRODUCT_TYPE_KEYS.map(t => {
@@ -454,6 +414,47 @@ export default function ProductsPage() {
             );
           })}
         </div>
+      )}
+
+      {/* Product records are deliberately kept below the controls and form. */}
+      {(filterType === '' || filterType === 'LOAN') && (filteredLoanProducts.length > 0 || (filterType === 'LOAN' && !loading)) && (
+        <section className="bg-card rounded-xl border border-border p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-foreground">Loan Products</h2>
+              <p className="text-sm text-muted-foreground">Products available when members apply for loans.</p>
+            </div>
+            <span className="text-xs text-muted-foreground">{filteredLoanProducts.length} shown</span>
+          </div>
+          {filteredLoanProducts.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              {searchQuery ? 'No loan products match your search.' : 'No loan products yet. Create a loan product to make it available in applications.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {filteredLoanProducts.map(product => (
+                <div key={product.id} className="rounded-lg border border-border p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-medium text-foreground">{product.name}</h3>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${product.is_active ? STATUS_STYLES.active : STATUS_STYLES.archived}`}>
+                      {product.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  {product.description && <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{product.description}</p>}
+                  <div className="text-xs text-muted-foreground mt-3 space-y-1">
+                    <p>Interest: {product.interest_rate}% p.a. · Duration: {product.duration} {String(product.duration_unit || 'MONTHS').toLowerCase()}</p>
+                    <p>Repayment: {product.repayment_cycle || 'Not specified'}</p>
+                    <p>Range: {formatAmount(product.min_amount, product.currency)} – {formatAmount(product.max_amount, product.currency)}</p>
+                  </div>
+                  <button type="button" onClick={() => editLoanProduct(product)}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted">
+                    <Pencil className="h-4 w-4" /> Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
