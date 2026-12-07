@@ -6,6 +6,7 @@ import { dispatch } from '@/lib/system-events.js';
 import { hashPassword } from '@/lib/auth.js';
 import { logError } from '@/lib/system-logs.js';
 import { withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { ensureEmployeeWallet } from '@/lib/employee-account-service.js';
 
 // GET /api/staff — staff.view
 export async function GET(request) {
@@ -140,6 +141,7 @@ export async function POST(request) {
   const client = await withOrganizationRbac(auth, () => getPool().connect());
   let newUser  = null;
   let newStaff = null;
+  let employeeWallet = null;
 
   try {
     await client.query('BEGIN');
@@ -180,6 +182,14 @@ export async function POST(request) {
     );
     newStaff = staffResult.rows[0];
 
+    // Initialize the staff member's UGX salary wallet as part of the same
+    // transaction, so payroll can credit it immediately after onboarding.
+    employeeWallet = await ensureEmployeeWallet(client, {
+      staffId: newStaff.id,
+      organizationId: auth.organizationId,
+      currency: 'UGX',
+    });
+
     // Step 3: Back-link user → staff
     await client.query('UPDATE users SET staff_id = $1 WHERE id = $2 AND organization_id = $3', [newStaff.id, newUser.id, auth.organizationId]);
 
@@ -193,11 +203,11 @@ export async function POST(request) {
   } catch (txError) {
     await client.query('ROLLBACK');
     client.release();
-    await logError('staff', 'create',
+    await withOrganizationRbac(auth, () => logError('staff', 'create',
       'Atomic staff+user creation failed (transaction rolled back)',
       { code: txError.code || 'UNKNOWN', constraint: txError.constraint || null },
       auth.userId
-    );
+    ));
     console.error('[Staff] POST transaction failed:', { code: txError.code || 'UNKNOWN', constraint: txError.constraint || null });
     if (txError.code === '23505') {
       const detail = txError.detail || '';
@@ -235,6 +245,7 @@ export async function POST(request) {
     {
       success: true,
       data: newStaff,
+      employee_wallet: employeeWallet,
       user: {
         id: newUser.id,
         username: newUser.username,
