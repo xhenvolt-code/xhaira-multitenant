@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Banknote, Plus, Search, Clock, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
+import { Banknote, Plus, Search, Clock, CheckCircle2, XCircle, AlertTriangle, Download } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
@@ -28,6 +28,47 @@ const STATUS_ICONS = {
 
 function fmtCurrency(amount, currency = 'UGX') {
   return `${currency} ${Math.round(parseFloat(amount || 0)).toLocaleString()}`;
+}
+
+function downloadLoanApplicationForm() {
+  const fields = [
+    ['Applicant details', ['Full name', 'Membership number', 'National ID / Passport number', 'Date of birth', 'Phone number', 'Email address', 'Residential address', 'Occupation / Business']],
+    ['Loan request', ['Loan product requested', 'Amount requested (UGX)', 'Purpose of the loan', 'Preferred repayment period', 'Preferred repayment frequency', 'Member account for disbursement']],
+    ['Member guarantors', ['For each guarantor: full name, membership number, phone number, guaranteed amount (UGX)', 'Add more guarantors if required by your organization’s loan policy']],
+    ['Outside guarantors (if required)', ['For each guarantor: full name, phone number, national ID / Passport number, address, occupation, relationship to applicant, guaranteed amount (UGX)']],
+    ['Applicant declaration', ['I confirm that the information in this application is complete and accurate.', 'I authorize the organization to verify the information provided and assess my eligibility.', 'I agree to the loan terms and repayment schedule if this application is approved.']],
+  ];
+  const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]);
+  const sections = fields.map(([title, items]) => `
+    <section><h2>${escapeHtml(title)}</h2>
+      ${items.map(item => `<div class="field"><label>${escapeHtml(item)}</label><div class="line"></div></div>`).join('')}
+    </section>`).join('');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loan Application Form</title>
+    <style>
+      *{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172033;max-width:850px;margin:36px auto;padding:0 28px;line-height:1.45}
+      header{text-align:center;border-bottom:2px solid #1d4ed8;padding-bottom:18px;margin-bottom:22px}h1{font-size:25px;margin:0 0 5px}header p{margin:0;color:#475569}
+      .meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}.meta div{border-bottom:1px solid #64748b;min-height:28px}
+      section{margin:22px 0;break-inside:avoid}h2{font-size:16px;background:#eff6ff;padding:8px 10px;border-left:3px solid #2563eb}
+      .field{margin:12px 0}.field label{display:block;font-size:12px;color:#334155}.line{height:25px;border-bottom:1px solid #94a3b8}
+      .signature{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:35px 0}.signature div{border-top:1px solid #475569;padding-top:6px;font-size:12px}
+      .note{font-size:12px;color:#475569;background:#f8fafc;padding:10px;border:1px solid #e2e8f0}
+      @media print{body{margin:0 auto;padding:0 18px}button{display:none}section{break-inside:avoid}}
+    </style></head><body><header><h1>Loan Application Form</h1><p>Complete all applicable sections and submit to your organization.</p></header>
+    <div class="meta"><div>Organization name:</div><div>Application date:</div></div>
+    <p class="note">The required number and details of guarantors depend on your organization’s loan rules and the selected loan product. Attach any supporting documents requested by your organization.</p>
+    ${sections}<div class="signature"><div>Applicant signature</div><div>Date</div><div>Received by</div><div>Date received</div></div>
+    <button onclick="window.print()">Print / Save as PDF</button></body></html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'loan-application-form.html';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function LoansPage() {
@@ -351,10 +392,16 @@ export default function LoansPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Manage loan applications, approvals, disbursements, and repayments</p>
         </div>
-        <button onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
-          <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : 'New Loan'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={downloadLoanApplicationForm}
+            className="flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground rounded-lg text-sm font-medium hover:bg-muted transition">
+            <Download className="w-4 h-4" /> Download application form
+          </button>
+          <button onClick={() => setShowForm(!showForm)}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+            <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : 'New Loan'}
+          </button>
+        </div>
       </div>
 
       {/* Summary Cards */}
