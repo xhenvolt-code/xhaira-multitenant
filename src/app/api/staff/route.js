@@ -146,6 +146,7 @@ export async function POST(request) {
 
   // ── Validation ─────────────────────────────────────────────────────────────
   const errors = [];
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!name?.trim())                           errors.push('Full name is required');
   if (!email?.trim())                          errors.push('Email is required');
   if (!resolvedUsername)                       errors.push('Username is required');
@@ -154,6 +155,10 @@ export async function POST(request) {
   else if (resolvedPassword.length < 8)        errors.push('Password must be at least 8 characters');
   if (!role_id)                                errors.push('Role is required');
   if (!department_id)                          errors.push('Department is required');
+  if (role_id && !uuidPattern.test(role_id)) errors.push('Role ID must be a valid UUID');
+  if (department_id && !uuidPattern.test(department_id)) errors.push('Department ID must be a valid UUID');
+  if (salary_account_id && !uuidPattern.test(salary_account_id)) errors.push('Salary account ID must be a valid UUID');
+  if (manager_id && !uuidPattern.test(manager_id)) errors.push('Manager ID must be a valid UUID');
 
   if (errors.length > 0) {
     return NextResponse.json({ success: false, error: errors.join('; ') }, { status: 400 });
@@ -199,11 +204,13 @@ export async function POST(request) {
   let newUser  = null;
   let newStaff = null;
   let employeeWallet = null;
+  let transactionStep = 'begin';
 
   try {
     await client.query('BEGIN');
 
     // Step 1: Create user account
+    transactionStep = 'create user';
     const userResult = await client.query(
       `INSERT INTO users
          (email, username, name, password_hash, role, role_id, organization_id,
@@ -216,6 +223,7 @@ export async function POST(request) {
     newUser = userResult.rows[0];
 
     // Step 2: Create staff record linked to user
+    transactionStep = 'create staff record';
     const staffResult = await client.query(
       `INSERT INTO staff
          (name, role, role_id, status, joined_at, notes, email, phone,
@@ -241,6 +249,7 @@ export async function POST(request) {
 
     // Initialize the staff member's UGX salary wallet as part of the same
     // transaction, so payroll can credit it immediately after onboarding.
+    transactionStep = 'initialize salary wallet';
     employeeWallet = await ensureEmployeeWallet(client, {
       staffId: newStaff.id,
       organizationId: auth.organizationId,
@@ -248,9 +257,11 @@ export async function POST(request) {
     });
 
     // Step 3: Back-link user → staff
+    transactionStep = 'link user to staff';
     await client.query('UPDATE users SET staff_id = $1 WHERE id = $2 AND organization_id = $3', [newStaff.id, newUser.id, auth.organizationId]);
 
     // Step 4: staff_roles junction entry
+    transactionStep = 'assign staff role';
     await client.query(
       `INSERT INTO staff_roles (staff_id, role_id, organization_id) VALUES ($1,$2,$3) ON CONFLICT (staff_id, role_id) DO NOTHING`,
       [newStaff.id, role_id, auth.organizationId]
@@ -262,10 +273,15 @@ export async function POST(request) {
     client.release();
     await withOrganizationRbac(auth, () => logError('staff', 'create',
       'Atomic staff+user creation failed (transaction rolled back)',
-      { code: txError.code || 'UNKNOWN', constraint: txError.constraint || null },
+      { code: txError.code || 'UNKNOWN', constraint: txError.constraint || null, step: transactionStep, databaseMessage: txError.message || null },
       auth.userId
     ));
-    console.error('[Staff] POST transaction failed:', { code: txError.code || 'UNKNOWN', constraint: txError.constraint || null });
+    console.error('[Staff] POST transaction failed:', {
+      code: txError.code || 'UNKNOWN',
+      constraint: txError.constraint || null,
+      step: transactionStep,
+      message: txError.message || null,
+    });
     if (txError.code === '23505') {
       const detail = txError.detail || '';
       if (detail.includes('username')) return NextResponse.json({ success: false, error: 'Username is already taken.' }, { status: 409 });
