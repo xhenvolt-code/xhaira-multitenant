@@ -147,17 +147,36 @@ export default function AdminRolesPage() {
     }
   };
 
-  const openCreateRole = () => {
-    const highestHierarchy = roles.reduce((highest, role) =>
-      Math.max(highest, Number(role.hierarchy_level) || 0), 0);
-    const existingAuthorities = roles
-      .map(role => Number(role.authority_level))
-      .filter(level => Number.isFinite(level) && level > 0);
-    const lowestAuthority = existingAuthorities.length ? Math.min(...existingAuthorities) : 20;
-    setNewRoleHierarchy(Math.min(100, Math.max(4, highestHierarchy) + 1));
-    setNewRoleAuthority(Math.max(1, Math.min(20, lowestAuthority - 1)));
-    setShowCreate(true);
-    setSelectedRole(null);
+  const handleRoleDescriptionKeyDown = (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    const field = event.currentTarget;
+    const value = field.value;
+    const cursor = field.selectionStart;
+    if (cursor !== field.selectionEnd) return;
+
+    const lineStart = value.lastIndexOf('\n', cursor - 1) + 1;
+    const currentLine = value.slice(lineStart, cursor);
+    const numberedLine = currentLine.match(/^(\s*)(\d+)\.\s(.*)$/);
+    event.preventDefault();
+
+    if (numberedLine) {
+      if (!numberedLine[3].trim()) {
+        field.setRangeText('', lineStart, cursor, 'end');
+      } else {
+        field.setRangeText(`\n${numberedLine[1]}${Number(numberedLine[2]) + 1}. `, cursor, cursor, 'end');
+      }
+    } else {
+      const previousLines = value.slice(0, lineStart);
+      const numbers = [...previousLines.matchAll(/^\s*(\d+)\.\s/gm)].map(match => Number(match[1]));
+      const number = numbers.length ? Math.max(...numbers) + 1 : 1;
+      const indent = currentLine.match(/^\s*/)?.[0] || '';
+      if (!currentLine.trim()) {
+        field.setRangeText(`${indent}${number}. `, cursor, cursor, 'end');
+      } else {
+        field.setRangeText(`${number}. ${currentLine}\n${indent}${number + 1}. `, lineStart, cursor, 'end');
+      }
+    }
+    setNewRoleDescription(field.value);
   };
 
   const deleteRole = async (roleId) => {
@@ -342,7 +361,7 @@ export default function AdminRolesPage() {
           <p className="text-sm text-muted-foreground mt-1">{roles.length} roles configured &middot; Enterprise RBAC with hierarchy enforcement</p>
         </div>
         <button
-          onClick={openCreateRole}
+          onClick={() => { setShowCreate(true); setSelectedRole(null); }}
           className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white transition-opacity hover:opacity-90"
           style={{ background: 'var(--theme-primary, #3b82f6)' }}
         >
@@ -429,23 +448,15 @@ export default function AdminRolesPage() {
                     rows={3}
                     value={newRoleDescription}
                     onChange={(e) => setNewRoleDescription(e.target.value)}
+                    onKeyDown={handleRoleDescriptionKeyDown}
                     placeholder="Optional description"
                     className="w-full resize-y px-3 py-2 bg-muted dark:bg-white/[0.06] border border-border dark:border-white/[0.10] rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
                   />
+                  <p className="mt-1 text-xs text-muted-foreground">Press Enter to continue numbered items; use Shift+Enter for a plain line break.</p>
                 </div>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-muted/40 px-4 py-3">
-                  <p className="text-sm font-medium text-foreground">Hierarchy level <span className="text-muted-foreground">(automatic)</span></p>
-                  <p className="mt-1 text-lg font-semibold text-foreground">{newRoleHierarchy} · {getHierarchyLabel(newRoleHierarchy)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Assigned below the current lowest role in the hierarchy.</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/40 px-4 py-3">
-                  <p className="text-sm font-medium text-foreground">Authority level <span className="text-muted-foreground">(automatic)</span></p>
-                  <p className="mt-1 text-lg font-semibold text-foreground">{newRoleAuthority} · Least privilege</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Assigned below existing role authority to avoid granting extra access.</p>
-                </div>
-              </div>
+              <HierarchySelector value={newRoleHierarchy} onChange={setNewRoleHierarchy} />
+              <AuthorityLevelInput value={newRoleAuthority} onChange={setNewRoleAuthority} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <DepartmentSelector value={newRoleDepartment} onChange={setNewRoleDepartment} />
                 <div>
