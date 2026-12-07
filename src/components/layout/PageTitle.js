@@ -38,12 +38,19 @@ export function PageTitle() {
   };
 
   const pageTitle = routeTitles[pathname] || 'Xhaira';
-  const fullTitle = organizationCode
-    ? (pageTitle === 'Xhaira' ? organizationCode : `${pageTitle} | ${organizationCode}`)
-    : pageTitle === 'Xhaira'
-      ? 'Xhaira - Organisation Operating System'
-      : `${pageTitle} | Xhaira`;
+  let fullTitle;
 
+  if (organizationCode) {
+    if (pageTitle === 'Xhaira') {
+      fullTitle = organizationCode;
+    } else {
+      fullTitle = `${pageTitle} | ${organizationCode}`;
+    }
+  } else if (pageTitle === 'Xhaira') {
+    fullTitle = 'Xhaira - Organisation Operating System';
+  } else {
+    fullTitle = `${pageTitle} | Xhaira`;
+  }
 
   // Update HTML title
   useEffect(() => {
