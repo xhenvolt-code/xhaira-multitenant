@@ -4,6 +4,7 @@ import { requirePermission } from '@/lib/permissions.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import QRCode from 'qrcode';
 import { createReceiptVerificationUrl } from '@/lib/receipts/receipt-stamp.js';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -13,8 +14,9 @@ function formatAmount(amount, currency = 'UGX') {
   return `${currency} ${Number(amount || 0).toLocaleString('en-UG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function renderReceipt({ receiptNumber, organization, event, lines, creator, createdAt, reference, metadata = {}, reason, depositorName, receiverName, principalMinor, transactionChargesMinor, installments = [], qrDataUrl }) {
+function renderReceipt({ receiptNumber, organization, event, lines, creator, createdAt, reference, description, metadata = {}, reason, depositorName, receiverName, principalMinor, transactionChargesMinor, installments = [], qrDataUrl }) {
   const type = String(event || 'financial transaction').replace(/_/g, ' ');
+  const documentLabel = getFinancialDocumentLabel(event, { description: description || type, metadata });
   const date = createdAt
     ? new Date(createdAt).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kampala' })
     : '—';
@@ -69,11 +71,11 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
     ? `<img class="org-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">`
     : '';
   const qrSeal = qrDataUrl
-    ? `<div class="qr-seal"><img src="${escapeHtml(qrDataUrl)}" alt="Receipt authenticity QR code"><div><strong>Digital authenticity seal</strong><br>Scan to verify this receipt with Xhaira.</div></div>`
-    : `<div class="qr-seal unavailable">Digital verification seal unavailable. Contact the organization to verify this receipt.</div>`;
+    ? `<div class="qr-seal"><img src="${escapeHtml(qrDataUrl)}" alt="${escapeHtml(documentLabel)} authenticity QR code"><div><strong>Digital authenticity seal</strong><br>Scan to verify this document with Xhaira.</div></div>`
+    : `<div class="qr-seal unavailable">Digital verification seal unavailable. Contact the organization to verify this document.</div>`;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Receipt ${escapeHtml(receiptNumber)}</title><style>
+  <title>${escapeHtml(documentLabel)} ${escapeHtml(receiptNumber)}</title><style>
   *{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;max-width:780px;margin:32px auto;padding:24px;background:#fff}
   header{border-bottom:2px solid #172033;padding-bottom:18px;margin-bottom:24px;display:flex;justify-content:space-between;gap:20px}
   h1{font-size:24px;margin:0 0 7px}.org-logo{display:block;max-width:180px;max-height:64px;object-fit:contain;margin:0 0 12px}.muted{color:#64748b;font-size:13px;line-height:1.6}.receipt{text-align:right}.receipt strong{font-size:22px;display:block;color:#047857}
@@ -87,7 +89,7 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
   <header><div>${logo}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1>
   ${address ? `<div class="muted">${escapeHtml(address)}</div>` : ''}${phone ? `<div class="muted">${escapeHtml(phone)}</div>` : ''}
   ${email ? `<div class="muted">${escapeHtml(email)}</div>` : ''}${website ? `<div class="muted">${escapeHtml(website)}</div>` : ''}
-  </div><div class="receipt"><strong>RECEIPT</strong><span>${escapeHtml(receiptNumber)}</span></div></header>
+  </div><div class="receipt"><strong>${escapeHtml(documentLabel.toUpperCase())}</strong><span>${escapeHtml(receiptNumber)}</span></div></header>
   <section class="summary"><div><span>Transaction</span>${escapeHtml(type)}</div><div><span>Date and time</span>${escapeHtml(date)}</div>
   <div><span>Recorded by</span>${escapeHtml(creator || 'System')}</div><div><span>Reference</span>${escapeHtml(reference || '—')}</div>
   ${details ? `<div><span>Payment channel</span>${escapeHtml(details)}</div>` : ''}${reasonRow}${payerRow}${recipientRow}${chargeRow}${classificationRow}</section>
@@ -95,7 +97,7 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
   <tbody>${receiptRows || '<tr><td colspan="4">No ledger lines found</td></tr>'}</tbody></table>
   ${installmentRows ? `<h2>Loan installment status</h2><table><thead><tr><th>Installment</th><th>Status after this payment</th><th class="amount">Cumulative paid</th></tr></thead><tbody>${installmentRows}</tbody></table>` : ''}
   ${totalBlock}
-  <footer>${qrSeal}<div>System generated receipt. Keep this receipt for your records.</div>${escapeHtml(receiptNumber)}</footer></body></html>`;
+  <footer>${qrSeal}<div>System-generated ${escapeHtml(documentLabel.toLowerCase())}. Keep this document for your records.</div>${escapeHtml(receiptNumber)}</footer></body></html>`;
 }
 
 export async function GET(request, { params }) {
@@ -171,7 +173,7 @@ export async function GET(request, { params }) {
         return renderReceipt({ receiptNumber: transaction.receipt_number, organization: transaction,
           event: transaction.transaction_type, lines, creator: transaction.creator_name,
           createdAt: transaction.created_at, reference: transaction.reference,
-          metadata: transaction.metadata || {}, reason: transaction.reason,
+          metadata: transaction.metadata || {}, reason: transaction.reason, description: transaction.description,
           depositorName: transaction.depositor_name, receiverName: transaction.receiver_name,
           principalMinor: transaction.principal_minor,
           transactionChargesMinor: transaction.transaction_charges_minor,
@@ -197,7 +199,8 @@ export async function GET(request, { params }) {
       const first = ledgerResult.rows[0];
       return renderReceipt({ receiptNumber: first.receipt_number, organization: first,
         event: first.source_type, lines: ledgerResult.rows.map((line) => ({ ...line, entry_type: Number(line.amount) < 0 ? 'OUT' : 'IN' })),
-        creator: first.creator_name, createdAt: first.created_at, reference: first.source_id, qrDataUrl });
+        creator: first.creator_name, createdAt: first.created_at, reference: first.source_id,
+        description: first.description, qrDataUrl });
     });
 
     if (!html) return NextResponse.json({ success: false, error: 'Receipt not found' }, { status: 404 });

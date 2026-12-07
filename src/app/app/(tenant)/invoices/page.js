@@ -66,7 +66,7 @@ export default function InvoicesPage() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-foreground">Invoices</h1>
-        <p className="text-sm text-muted-foreground mt-1">Professional invoices generated for every payment transaction</p>
+        <p className="text-sm text-muted-foreground mt-1">Invoices for completed payments recorded against deals. Other account movements use transaction documents.</p>
       </div>
 
       {/* Stats */}
@@ -129,7 +129,7 @@ export default function InvoicesPage() {
           <div className="p-12 text-center">
             <FileText className="w-12 h-12 mx-auto text-muted-foreground/30 mb-3" />
             <p className="text-muted-foreground">No invoices found</p>
-            <p className="text-xs text-muted-foreground mt-1">Invoices are generated automatically when payments are recorded</p>
+            <p className="text-xs text-muted-foreground mt-1">Invoices are generated for completed deal payments when they are recorded.</p>
           </div>
         ) : (
           <>

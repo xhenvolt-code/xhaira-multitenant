@@ -6,6 +6,7 @@ import { ArrowLeft, Banknote, CheckCircle2, Clock, XCircle, AlertTriangle } from
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 
 const STATUS_STYLES = {
   PENDING: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
@@ -34,6 +35,7 @@ export default function LoanDetailPage() {
   const [disburseAmount, setDisburseAmount] = useState('');
   const [disbursing, setDisbursing] = useState(false);
   const [receiptNumber, setReceiptNumber] = useState('');
+  const [documentLabel, setDocumentLabel] = useState('Transaction record');
 
   const fetchLoan = async () => {
     try {
@@ -58,7 +60,10 @@ export default function LoanDetailPage() {
       const json = await res.json();
       if (json.success) {
         const transactionId = json.data?.transactionId || json.data?.transaction?.id;
-        if (transactionId) setReceiptNumber(json.data?.receiptNumber || `RCP-${String(transactionId).replace(/-/g, '').toUpperCase()}`);
+        if (transactionId) {
+          setReceiptNumber(json.data?.receiptNumber || `RCP-${String(transactionId).replace(/-/g, '').toUpperCase()}`);
+          setDocumentLabel(getFinancialDocumentLabel(action === 'disburse' ? 'loan_disbursement' : 'loan_repayment'));
+        }
         toast.success(`Loan ${action}${action.endsWith('e') ? 'd' : 'ed'}`);
         fetchLoan();
       } else {
@@ -94,7 +99,10 @@ export default function LoanDetailPage() {
       const json = await res.json();
       if (json.success) {
         const transactionId = json.data?.transactionId || json.data?.transaction?.id;
-        if (transactionId) setReceiptNumber(json.data?.receiptNumber || `RCP-${String(transactionId).replace(/-/g, '').toUpperCase()}`);
+        if (transactionId) {
+          setReceiptNumber(json.data?.receiptNumber || `RCP-${String(transactionId).replace(/-/g, '').toUpperCase()}`);
+          setDocumentLabel(getFinancialDocumentLabel('loan_repayment'));
+        }
         toast.success(`Repayment of ${fmtCurrency(repayAmount)} recorded`);
         setRepayAmount('');
         fetchLoan();
@@ -126,8 +134,8 @@ export default function LoanDetailPage() {
 
       {receiptNumber && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-          <span>Loan transaction recorded. Receipt {receiptNumber}</span>
-          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print receipt</Link>
+          <span>{documentLabel} recorded: {receiptNumber}</span>
+          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print {documentLabel.toLowerCase()}</Link>
         </div>
       )}
 

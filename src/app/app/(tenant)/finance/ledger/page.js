@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, ArrowUpRight, ArrowDownRight, Filter } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { formatCurrency } from '@/lib/format-currency';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 import Link from 'next/link';
 
 export default function LedgerPage() {
@@ -100,7 +101,7 @@ export default function LedgerPage() {
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Account</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Type</th>
                 <th className="text-right px-4 py-3 font-medium text-muted-foreground">Amount</th>
-                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Receipt</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Document</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -131,7 +132,7 @@ export default function LedgerPage() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer"
-                        className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">Receipt</Link>
+                        className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">{getFinancialDocumentLabel(e.type, { description: e.description, metadata: e.metadata })}</Link>
                     </td>
                   </tr>
                 );

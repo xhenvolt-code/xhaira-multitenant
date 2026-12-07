@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Receipt, Search, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { FileText, Search, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useApiRefresh } from '@/lib/use-api-refresh';
 import Link from 'next/link';
@@ -114,7 +115,7 @@ export default function TransactionsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Receipt className="w-6 h-6 text-emerald-500" /> Ledger Transactions
+            <FileText className="w-6 h-6 text-emerald-500" /> Ledger Transactions
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Double-entry accounting journal — {pagination.total?.toLocaleString() || 0} transactions total
@@ -193,11 +194,11 @@ export default function TransactionsPage() {
                   </button>
 
                   <div className="px-4 pb-3 flex items-center justify-between gap-3">
-                    <span className="text-xs font-mono text-muted-foreground">Receipt: {receiptNumber}</span>
+                    <span className="text-xs font-mono text-muted-foreground">Document ref: {receiptNumber}</span>
                     <div className="flex items-center gap-3">
                       <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400">
-                        <ExternalLink className="w-3.5 h-3.5" /> View / print
+                      <ExternalLink className="w-3.5 h-3.5" /> {getFinancialDocumentLabel(tx.transaction_type, { description: tx.description, metadata: tx.metadata })}
                       </Link>
                       <a href={`/api/receipts/${encodeURIComponent(receiptNumber)}?download=1`}
                         className="text-xs font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400">

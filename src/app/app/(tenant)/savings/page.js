@@ -8,6 +8,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { fetchWithAuth }     from '@/lib/fetch-client';
 import { useApiRefresh }     from '@/lib/use-api-refresh';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 import { formatCurrency }    from '@/lib/format-currency';
 import { usePermissions }    from '@/components/providers/PermissionProvider';
 import TransactionModeDialog from '@/components/transactions/TransactionModeDialog';
@@ -147,7 +148,7 @@ function TransactionModal({ account, action, paymentMethod = 'cash', onClose, on
               type="text"
               className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground"
               value={reference} onChange={e => setReference(e.target.value)}
-              placeholder="Receipt / cheque number"
+              placeholder={isWithdraw ? 'Cheque / payment reference' : 'External receipt / bank reference'}
             />
           </div>
 
@@ -190,6 +191,7 @@ export default function SavingsPage() {
   const [modeModal, setModeModal] = useState(null);
   const [toast,     setToast]     = useState(null);
   const [receiptNumber, setReceiptNumber] = useState('');
+  const [documentLabel, setDocumentLabel] = useState('Transaction record');
   const [behaviors, setBehaviors] = useState({});   // { [member_account_id]: behavior }
 
   const showToast = (message, type = 'success') => {
@@ -238,6 +240,7 @@ export default function SavingsPage() {
     }
     if (data.transaction?.id) {
       setReceiptNumber(data.transaction.receipt_number || `RCP-${String(data.transaction.id).replace(/-/g, '').toUpperCase()}`);
+      setDocumentLabel(getFinancialDocumentLabel(modal.action === 'withdraw' ? 'withdrawal' : 'deposit'));
     }
     setModal(null);
   }
@@ -432,8 +435,8 @@ export default function SavingsPage() {
 
       {receiptNumber && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-          <span>Transaction recorded. Receipt {receiptNumber}</span>
-          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print receipt</Link>
+          <span>Transaction recorded. {documentLabel}: {receiptNumber}</span>
+          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print {documentLabel.toLowerCase()}</Link>
         </div>
       )}
 

@@ -45,7 +45,7 @@ export default function MemberTrashPage() {
 
   const purgeMember = async (member) => {
     const confirmed = await confirmDangerous(
-      `This permanently deletes ${member.full_name}, their member accounts, ledger transactions and receipts, loans, shares, dividends, payment history, and uploaded documents. Transfers in that history may affect other members' ledger entries. This cannot be undone.`,
+      `This permanently deletes ${member.full_name}, their member accounts, ledger transactions and financial documents, loans, shares, dividends, payment history, and uploaded documents. Transfers in that history may affect other members' ledger entries. This cannot be undone.`,
       'Permanently purge member?'
     );
     if (!confirmed) return;

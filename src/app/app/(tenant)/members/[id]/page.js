@@ -12,6 +12,7 @@ import { useMembersData } from '../members-data-context';
 import { useToast } from '@/components/ui/Toast';
 import { useApiRefresh } from '@/lib/use-api-refresh';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 import UgandaAddressInput from '@/components/members/UgandaAddressInput';
 import TransactionModeDialog from '@/components/transactions/TransactionModeDialog';
 import Link from 'next/link';
@@ -89,6 +90,7 @@ export default function MemberDetailPage() {
   const [txPartyName, setTxPartyName] = useState('');
   const [txLoading, setTxLoading] = useState(false);
   const [receiptNumber, setReceiptNumber] = useState('');
+  const [documentLabel, setDocumentLabel] = useState('Transaction record');
   const [ledger, setLedger] = useState([]);
   const [selectedAccount, setSelectedAccount] = useState(null);
   // Audit trail
@@ -358,6 +360,7 @@ export default function MemberDetailPage() {
         if (json.transaction?.id || json.data?.transaction?.id) {
           const transaction = json.transaction || json.data.transaction;
           setReceiptNumber(transaction.receipt_number || `RCP-${String(transaction.id).replace(/-/g, '').toUpperCase()}`);
+          setDocumentLabel(getFinancialDocumentLabel(txModal.action === 'withdraw' ? 'withdrawal' : 'deposit'));
         }
         toast.success(`${txModal.action === 'deposit' ? 'Deposit' : 'Withdrawal'} successful`);
         setTxModal(null);
@@ -452,8 +455,8 @@ export default function MemberDetailPage() {
 
       {receiptNumber && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-          <span>Transaction recorded. Receipt {receiptNumber}</span>
-          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print receipt</Link>
+          <span>Transaction recorded. {documentLabel}: {receiptNumber}</span>
+          <Link href={`/api/receipts/${encodeURIComponent(receiptNumber)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Print {documentLabel.toLowerCase()}</Link>
         </div>
       )}
 
@@ -903,7 +906,7 @@ export default function MemberDetailPage() {
                                     {le.entry_type === 'CREDIT' ? '+' : '-'}{fmtCurrency(le.amount, a.currency)}
                                   </span>
                                   <span className="text-muted-foreground/60">{new Date(le.created_at).toLocaleDateString()}</span>
-                                  <Link href={`/api/receipts/${encodeURIComponent(le.receipt_number || `RCP-${String(le.transaction_id).replace(/-/g, '').toUpperCase()}`)}`} target="_blank" rel="noreferrer" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Receipt</Link>
+                                  <Link href={`/api/receipts/${encodeURIComponent(le.receipt_number || `RCP-${String(le.transaction_id).replace(/-/g, '').toUpperCase()}`)}`} target="_blank" rel="noreferrer" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{getFinancialDocumentLabel(le.transaction_type)}</Link>
                                 </div>
                               </div>
                             ))}

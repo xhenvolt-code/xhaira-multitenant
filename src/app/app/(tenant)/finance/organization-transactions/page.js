@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/format-currency';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 import Link from 'next/link';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
+import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 
 const today = () => new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const blankForm = () => ({ action: 'deposit', account_id: '', amount: '', paid_by: '', withdrawn_to: '', phone: '', reason: '', classification: '', payment_method: 'cash', external_reference: '', transaction_date: today(), notes: '' });
@@ -278,7 +279,7 @@ export default function OrganizationTransactionsPage() {
         {loading ? <div className="p-10 text-center text-sm text-muted-foreground">Loading transactions…</div> : rows.length === 0 ? <div className="p-10 text-center text-sm text-muted-foreground">No organization deposits or withdrawals yet.</div> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-muted/60 text-xs text-muted-foreground"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Type / reason</th><th className="px-4 py-3">Paid by / recipient</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Recorded by</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Receipt</th></tr></thead>
+              <thead className="bg-muted/60 text-xs text-muted-foreground"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Type / reason</th><th className="px-4 py-3">Paid by / recipient</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Recorded by</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Document</th></tr></thead>
               <tbody className="divide-y divide-border">
                 {rows.map(row => <tr key={row.id} className="align-top">
                   <td className="px-4 py-3 text-muted-foreground">{row.entry_date || row.metadata?.transaction_date}</td>
@@ -287,7 +288,7 @@ export default function OrganizationTransactionsPage() {
                   <td className="px-4 py-3 text-muted-foreground">{row.account_name}</td>
                   <td className="px-4 py-3 text-muted-foreground">{row.recorded_by || row.recorded_by_email || '—'}</td>
                   <td className={`px-4 py-3 text-right font-semibold ${row.transaction_type === 'deposit' ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(row.amount, row.currency)}</td>
-                  <td className="px-4 py-3"><Link href={`/api/receipts/${encodeURIComponent(row.receipt_number || `RCP-${String(row.id).replace(/-/g, '').toUpperCase()}`)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">View / print</Link></td>
+                  <td className="px-4 py-3"><Link href={`/api/receipts/${encodeURIComponent(row.receipt_number || `RCP-${String(row.id).replace(/-/g, '').toUpperCase()}`)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">{getFinancialDocumentLabel(row.transaction_type, { description: row.description, metadata: row.metadata })}</Link></td>
                 </tr>)}
               </tbody>
             </table>
