@@ -8,7 +8,7 @@
 import { cookies } from 'next/headers.js';
 import { getSession } from './session.js';
 import { getUserScopeInfo } from './permissions.js';
-import { enterOrganizationContext } from './organization-context.js';
+import { enterOrganizationContext, runWithOrganizationContext } from './organization-context.js';
 
 /**
  * Verify authentication from request
@@ -40,7 +40,10 @@ export async function verifyAuth(request) {
     let departmentId = null;
     if (!isSuperadmin) {
       try {
-        const scopeInfo = await getUserScopeInfo(session.userId);
+        const scopeInfo = await runWithOrganizationContext(
+          session.organizationId,
+          () => getUserScopeInfo(session.userId)
+        );
         dataScope = scopeInfo.dataScope;
         departmentId = scopeInfo.departmentId;
       } catch { /* non-fatal */ }

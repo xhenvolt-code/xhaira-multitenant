@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { getPool } from '@/lib/db.js';
+import { runWithOrganizationContext } from '@/lib/organization-context.js';
+
+export const maxDuration = 60;
+const MAX_STREAM_DURATION_MS = 55_000;
 
 /**
  * GET /api/notifications/stream — Server-Sent Events for real-time notifications
@@ -15,6 +19,7 @@ export async function GET(request) {
   const userId = auth.userId;
   let pgClient = null;
   let heartbeatInterval = null;
+  let streamTimeout = null;
   let closed = false;
 
   const stream = new ReadableStream({
@@ -47,7 +52,7 @@ export async function GET(request) {
       // Listen for PG notifications
       try {
         const pool = getPool();
-        pgClient = await pool.connect();
+        pgClient = await runWithOrganizationContext(auth.organizationId, () => pool.connect());
 
         await pgClient.query('LISTEN new_notification');
 
@@ -77,12 +82,20 @@ export async function GET(request) {
       function cleanup() {
         closed = true;
         if (heartbeatInterval) clearInterval(heartbeatInterval);
+        if (streamTimeout) clearTimeout(streamTimeout);
         if (pgClient) {
           pgClient.query('UNLISTEN new_notification').catch(() => {});
           pgClient.release();
           pgClient = null;
         }
       }
+
+      // Serverless functions have a hard execution limit. Close cleanly before
+      // that limit so EventSource can reconnect without generating a timeout.
+      streamTimeout = setTimeout(() => {
+        cleanup();
+        try { controller.close(); } catch {}
+      }, MAX_STREAM_DURATION_MS);
 
       // Handle client disconnect via AbortSignal
       request.signal.addEventListener('abort', () => {

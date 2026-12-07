@@ -18,7 +18,7 @@
 
 import { query } from './db.js';
 import { verifyAuth } from './auth-utils.js';
-import { getOrganizationContext } from './organization-context.js';
+import { getOrganizationContext, runWithOrganizationContext } from './organization-context.js';
 import { NextResponse } from 'next/server';
 
 // ============================================================================
@@ -538,10 +538,10 @@ export async function requirePermission(request, moduleOrPermission, action) {
   let allowed;
   let scopeInfo;
   try {
-    [allowed, scopeInfo] = await Promise.all([
+    [allowed, scopeInfo] = await runWithOrganizationContext(auth.organizationId, () => Promise.all([
       hasPermission(auth.userId, module, act, auth.role),
       getUserScopeInfo(auth.userId),
-    ]);
+    ]));
   } catch (error) {
     console.error('[RBAC] Permission verification failed:', error.message);
     return NextResponse.json(
