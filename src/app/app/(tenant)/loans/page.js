@@ -30,7 +30,7 @@ function fmtCurrency(amount, currency = 'UGX') {
   return `${currency} ${Math.round(parseFloat(amount || 0)).toLocaleString()}`;
 }
 
-function downloadLoanApplicationForm() {
+function downloadLoanApplicationForm(organization = {}) {
   const fields = [
     ['Applicant details', ['Full name', 'Membership number', 'National ID / Passport number', 'Date of birth', 'Phone number', 'Email address', 'Residential address', 'Occupation / Business']],
     ['Loan request', ['Loan product requested', 'Amount requested (UGX)', 'Purpose of the loan', 'Preferred repayment period', 'Preferred repayment frequency', 'Member account for disbursement']],
@@ -41,6 +41,14 @@ function downloadLoanApplicationForm() {
   const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[character]);
+  const logoUrl = /^https?:\/\//i.test(organization.logo_url || '') ? organization.logo_url : '';
+  const organizationDetails = [
+    organization.organization_code && `Organization code: ${organization.organization_code}`,
+    organization.address && `Address: ${organization.address}`,
+    organization.contact_phones && `Telephone: ${organization.contact_phones}`,
+    organization.contact_email && `Email: ${organization.contact_email}`,
+    organization.website && `Website: ${organization.website}`,
+  ].filter(Boolean).map(detail => `<p>${escapeHtml(detail)}</p>`).join('');
   const sections = fields.map(([title, items]) => `
     <section><h2>${escapeHtml(title)}</h2>
       ${items.map(item => `<div class="field"><label>${escapeHtml(item)}</label><div class="line"></div></div>`).join('')}
@@ -48,15 +56,15 @@ function downloadLoanApplicationForm() {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loan Application Form</title>
     <style>
       *{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172033;max-width:850px;margin:36px auto;padding:0 28px;line-height:1.45}
-      header{text-align:center;border-bottom:2px solid #1d4ed8;padding-bottom:18px;margin-bottom:22px}h1{font-size:25px;margin:0 0 5px}header p{margin:0;color:#475569}
+      header{text-align:center;border-bottom:2px solid #1d4ed8;padding-bottom:18px;margin-bottom:22px}h1{font-size:25px;margin:0 0 5px}header p{margin:3px 0;color:#475569}.logo{max-width:120px;max-height:72px;object-fit:contain;margin:0 auto 10px}
       .meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}.meta div{border-bottom:1px solid #64748b;min-height:28px}
       section{margin:22px 0;break-inside:avoid}h2{font-size:16px;background:#eff6ff;padding:8px 10px;border-left:3px solid #2563eb}
       .field{margin:12px 0}.field label{display:block;font-size:12px;color:#334155}.line{height:25px;border-bottom:1px solid #94a3b8}
       .signature{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:35px 0}.signature div{border-top:1px solid #475569;padding-top:6px;font-size:12px}
       .note{font-size:12px;color:#475569;background:#f8fafc;padding:10px;border:1px solid #e2e8f0}
       @media print{body{margin:0 auto;padding:0 18px}button{display:none}section{break-inside:avoid}}
-    </style></head><body><header><h1>Loan Application Form</h1><p>Complete all applicable sections and submit to your organization.</p></header>
-    <div class="meta"><div>Organization name:</div><div>Application date:</div></div>
+    </style></head><body><header>${logoUrl ? `<img class="logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">` : ''}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1>${organizationDetails}<h2>Loan Application Form</h2><p>Complete all applicable sections and submit to your organization.</p></header>
+    <div class="meta"><div>Applicant name:</div><div>Application date:</div></div>
     <p class="note">The required number and details of guarantors depend on your organization’s loan rules and the selected loan product. Attach any supporting documents requested by your organization.</p>
     ${sections}<div class="signature"><div>Applicant signature</div><div>Date</div><div>Received by</div><div>Date received</div></div>
     <button onclick="window.print()">Print / Save as PDF</button></body></html>`;
@@ -98,6 +106,8 @@ export default function LoansPage() {
   const [selectedGuarantors, setSelectedGuarantors] = useState([]);
   const [selectedExternalGuarantors, setSelectedExternalGuarantors] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [organizationBranding, setOrganizationBranding] = useState(null);
+  const [organizationBrandingLoading, setOrganizationBrandingLoading] = useState(true);
   const toast = useToast();
 
   const [form, setForm] = useState({
@@ -119,6 +129,21 @@ export default function LoansPage() {
   };
 
   useEffect(() => { fetchLoans(); }, [statusFilter]);
+
+  useEffect(() => {
+    fetchWithAuth('/api/organization/branding')
+      .then(result => {
+        if (!result.success || !result.data?.organization_name) {
+          throw new Error(result.error || 'Organization details are incomplete.');
+        }
+        setOrganizationBranding(result.data);
+      })
+      .catch(error => {
+        console.error('Unable to load organization details for loan forms:', error);
+        toast.error('Could not load organization details. Refresh the page before downloading the application form.');
+      })
+      .finally(() => setOrganizationBrandingLoading(false));
+  }, []);
 
   // Load loan products when the application form opens.
   useEffect(() => {
@@ -393,9 +418,10 @@ export default function LoansPage() {
           <p className="text-sm text-muted-foreground mt-1">Manage loan applications, approvals, disbursements, and repayments</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={downloadLoanApplicationForm}
-            className="flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground rounded-lg text-sm font-medium hover:bg-muted transition">
-            <Download className="w-4 h-4" /> Download application form
+          <button type="button" disabled={organizationBrandingLoading || !organizationBranding}
+            onClick={() => downloadLoanApplicationForm(organizationBranding)}
+            className="flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground rounded-lg text-sm font-medium hover:bg-muted transition disabled:cursor-not-allowed disabled:opacity-50">
+            <Download className="w-4 h-4" /> {organizationBrandingLoading ? 'Loading organization…' : 'Download application form'}
           </button>
           <button onClick={() => setShowForm(!showForm)}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">

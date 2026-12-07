@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { Plus, Package, Banknote, PiggyBank, CreditCard, Layers, TrendingUp, Search } from 'lucide-react';
+import { Plus, Package, Banknote, PiggyBank, CreditCard, Layers, TrendingUp, Search, Pencil } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import { PRODUCT_TYPES, PRODUCT_TYPE_KEYS, getFieldsForType, STATUS_STYLES } from '@/lib/product-types';
@@ -18,6 +18,7 @@ export default function ProductsPage() {
   const [loanProducts, setLoanProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editingLoanProductId, setEditingLoanProductId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [filterType, setFilterType] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,7 +75,10 @@ export default function ProductsPage() {
         body[f] = body[f] !== '' && body[f] !== null ? parseFloat(body[f]) : null;
       });
       const isLoanProduct = body.product_type === 'LOAN';
-      const endpoint = isLoanProduct ? '/api/sacco-products' : '/api/products';
+      const editingLoanProduct = Boolean(editingLoanProductId) && isLoanProduct;
+      const endpoint = isLoanProduct
+        ? editingLoanProduct ? `/api/sacco-products/${editingLoanProductId}` : '/api/sacco-products'
+        : '/api/products';
       const payload = isLoanProduct
         ? {
           name: body.name,
@@ -92,19 +96,22 @@ export default function ProductsPage() {
         }
         : body;
       const res = await fetchWithAuth(endpoint, {
-        method: 'POST',
+        method: editingLoanProduct ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (json.success) {
-        toast.success(isLoanProduct ? 'Loan product created for loan applications' : 'Product created');
+        toast.success(editingLoanProduct ? 'Loan product updated' : isLoanProduct ? 'Loan product created for loan applications' : 'Product created');
         if (isLoanProduct) {
-          setLoanProducts(prev => [json.data, ...prev]);
+          setLoanProducts(prev => editingLoanProduct
+            ? prev.map(product => product.id === json.data.id ? json.data : product)
+            : [json.data, ...prev]);
         } else {
           setProducts(prev => [json.data, ...prev]);
         }
         resetForm();
+        setEditingLoanProductId(null);
         setShowForm(false);
       } else {
         toast.error(json.error || 'Failed to create product');
@@ -121,6 +128,21 @@ export default function ProductsPage() {
     requires_approval: false, upfront_amount: '', return_rate: '',
     billing_frequency: '', currency: 'UGX', price: '',
   });
+
+  const editLoanProduct = (product) => {
+    setEditingLoanProductId(product.id);
+    setForm({
+      name: product.name || '', description: product.description || '', version: '',
+      status: product.is_active ? 'active' : 'archived', product_type: 'LOAN',
+      interest_rate: product.interest_rate ?? '', duration_months: product.duration ?? '',
+      duration_unit: product.duration_unit || 'MONTHS', repayment_cycle: product.repayment_cycle || '',
+      min_amount: product.min_amount ?? '', max_amount: product.max_amount ?? '',
+      requires_approval: product.requires_approval !== false, upfront_amount: '',
+      return_rate: '', billing_frequency: '', currency: product.currency || 'UGX', price: '',
+    });
+    setShowForm(true);
+    window.setTimeout(() => document.getElementById('product-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
 
   const typeConfig = PRODUCT_TYPES[form.product_type] || {};
   const dynamicFields = getFieldsForType(form.product_type);
@@ -143,7 +165,17 @@ export default function ProductsPage() {
             {activeProducts} active · {products.length} total · {formatAmount(totalRevenue)} revenue
           </p>
         </div>
-        <button onClick={() => setShowForm(!showForm)}
+        <button onClick={() => {
+          if (showForm) {
+            setShowForm(false);
+            setEditingLoanProductId(null);
+            resetForm();
+          } else {
+            setEditingLoanProductId(null);
+            resetForm();
+            setShowForm(true);
+          }
+        }}
           className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium transition">
           <Plus className="w-4 h-4" /> New Product
         </button>
@@ -155,7 +187,7 @@ export default function ProductsPage() {
             <h2 className="font-semibold text-foreground">Loan Products</h2>
             <p className="text-sm text-muted-foreground">Products available when members apply for loans.</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="flex flex-col gap-3">
             {loanProducts.map(product => (
               <div key={product.id} className="rounded-lg border border-border p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -165,6 +197,10 @@ export default function ProductsPage() {
                   </span>
                 </div>
                 {product.description && <p className="text-sm text-muted-foreground mt-1">{product.description}</p>}
+                <button type="button" onClick={() => editLoanProduct(product)}
+                  className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted">
+                  <Pencil className="h-4 w-4" /> Edit
+                </button>
                 <div className="text-xs text-muted-foreground mt-3 space-y-1">
                   <p>Interest: {product.interest_rate}% p.a. · Duration: {product.duration} {String(product.duration_unit || 'MONTHS').toLowerCase()}</p>
                   <p>Repayment: {product.repayment_cycle || 'Not specified'}</p>
@@ -222,11 +258,11 @@ export default function ProductsPage() {
 
       {/* Create Product Form */}
       {showForm && (
-        <form onSubmit={submit} className="bg-card rounded-xl border border-border p-5 space-y-4">
-          <h2 className="font-semibold text-foreground">Create New Product</h2>
+        <form id="product-form" onSubmit={submit} className="bg-card rounded-xl border border-border p-5 space-y-4">
+          <h2 className="font-semibold text-foreground">{editingLoanProductId ? 'Edit Loan Product' : 'Create New Product'}</h2>
 
           {/* Product Type Selection */}
-          <div>
+          {!editingLoanProductId && <div>
             <label className="block text-sm font-medium text-foreground mb-2">Product Type</label>
             <div className="flex flex-wrap gap-2">
               {PRODUCT_TYPE_KEYS.map(t => {
@@ -252,7 +288,7 @@ export default function ProductsPage() {
                 Loan products are saved to the SACCO loan catalog and become available in loan applications.
               </p>
             )}
-          </div>
+          </div>}
 
           {/* Basic Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -319,9 +355,9 @@ export default function ProductsPage() {
             </select>
             <button type="submit" disabled={saving}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50 transition">
-              {saving ? 'Saving…' : 'Create Product'}
+              {saving ? 'Saving…' : editingLoanProductId ? 'Save Changes' : 'Create Product'}
             </button>
-            <button type="button" onClick={() => { setShowForm(false); resetForm(); }}
+            <button type="button" onClick={() => { setShowForm(false); setEditingLoanProductId(null); resetForm(); }}
               className="px-4 py-2 rounded-lg border border-border text-sm hover:bg-muted transition">Cancel</button>
           </div>
         </form>
