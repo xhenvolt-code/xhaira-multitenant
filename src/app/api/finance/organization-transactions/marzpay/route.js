@@ -63,6 +63,9 @@ export async function POST(request) {
   if (!organizationId) return NextResponse.json({ success: false, error: 'Organization context required' }, { status: 400 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') return NextResponse.json({ success: false, error: 'A valid JSON body is required' }, { status: 400 });
+  if (body.action === 'withdrawal') {
+    return NextResponse.json({ success: false, error: 'Withdrawal requests must use the organization transaction endpoint with action=withdrawal' }, { status: 400 });
+  }
 
   return runWithOrganizationContext(organizationId, async () => {
     const settlementAccount = await getMarzpaySettlementAccount(organizationId);

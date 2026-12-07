@@ -124,17 +124,18 @@ export default function OrganizationTransactionsPage() {
     setSaving(true);
     setError('');
     setNotice('');
-    const marzpayCollection = form.action === 'deposit' && form.payment_method === 'marzpay';
-    const marzpayWithdrawal = form.action === 'withdrawal' && form.payment_method === 'marzpay';
-    const payload = marzpayCollection
-      ? { amountUgx: Number(form.amount), phone: form.phone || '', depositorName: form.paid_by || '', reason: form.reason }
-      : { ...form, amount: String(form.amount).trim(), ...(marzpayWithdrawal ? { payment_method: 'mobile_money' } : {}) };
+    const marzpay = form.payment_method === 'marzpay';
+    const payload = {
+      ...form,
+      amount: String(form.amount).trim(),
+      ...(marzpay ? { payment_method: 'mobile_money' } : {}),
+    };
     const fingerprint = JSON.stringify(payload);
     if (!requestKey.current || requestKey.current.fingerprint !== fingerprint) {
       requestKey.current = { fingerprint, key: crypto.randomUUID() };
     }
     try {
-      const response = await fetchWithAuth(marzpayCollection ? '/api/finance/organization-transactions/marzpay' : '/api/finance/organization-transactions', {
+      const response = await fetchWithAuth('/api/finance/organization-transactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestKey.current.key },
         body: JSON.stringify(payload),
@@ -142,19 +143,18 @@ export default function OrganizationTransactionsPage() {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Unable to record transaction');
       requestKey.current = null;
-      if (marzpayCollection) {
-        setActiveCollection(result.data || { id: result.id, status: result.status });
-        setNotice(result.status === 'settled' ? 'MarzPay collection settled and the organization account has been credited.' : 'Collection request sent to the phone. Waiting for customer approval…');
-        setForm(blankForm());
-        setShowForm(false);
-        if (result.status === 'settled') await load();
-        return;
-      }
       if (result.mobile_money) {
-        setActiveWithdrawal(result.data);
-        setNotice(result.data.status === 'settled'
-          ? 'MarzPay withdrawal completed and the organization account has been debited.'
-          : 'MarzPay withdrawal request sent. The account will be debited only after provider confirmation.');
+        if (result.data.direction === 'collection') {
+          setActiveCollection(result.data);
+          setNotice(result.data.status === 'settled'
+            ? 'MarzPay collection settled and the organization account has been credited.'
+            : 'Collection request sent to the phone. Waiting for customer approval.');
+        } else {
+          setActiveWithdrawal(result.data);
+          setNotice(result.data.status === 'settled'
+            ? 'MarzPay withdrawal completed and the organization account has been debited.'
+            : 'MarzPay withdrawal request sent. The account will be debited only after provider confirmation.');
+        }
         setForm(blankForm());
         setShowForm(false);
         if (result.data.status === 'settled') await load();

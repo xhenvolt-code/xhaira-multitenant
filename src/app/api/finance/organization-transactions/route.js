@@ -5,6 +5,7 @@ import { requirePermission } from '@/lib/permissions.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import { createMobileMoneyCollection } from '@/lib/payment-collection-service.js';
 import { createOrganizationMobileMoneyDisbursement } from '@/lib/payment-disbursement-service.js';
+import { getMarzpaySettlementAccount } from '@/lib/payments/settlement-account.js';
 
 function callbackUrl() {
   const configured = process.env.NEXT_PUBLIC_APP_URL || process.env.API_URL;
@@ -97,11 +98,6 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const permission = await requirePermission(request, 'finance.manage');
-  if (permission instanceof NextResponse) return permission;
-  const organizationId = permission.auth.organizationId;
-  if (!organizationId) return NextResponse.json({ success: false, error: 'Organization context required' }, { status: 400 });
-
   let body;
   try { body = await request.json(); }
   catch { return NextResponse.json({ success: false, error: 'A valid JSON body is required' }, { status: 400 }); }
@@ -110,7 +106,13 @@ export async function POST(request) {
   if (!['deposit', 'withdrawal'].includes(action)) {
     return NextResponse.json({ success: false, error: 'action must be deposit or withdrawal' }, { status: 400 });
   }
-  if (!accountId || typeof accountId !== 'string') {
+  const permission = await requirePermission(request,
+    action === 'deposit' && paymentMethod === 'mobile_money' ? 'payments.create' : 'finance.manage');
+  if (permission instanceof NextResponse) return permission;
+  const organizationId = permission.auth.organizationId;
+  if (!organizationId) return NextResponse.json({ success: false, error: 'Organization context required' }, { status: 400 });
+
+  if ((!accountId || typeof accountId !== 'string') && !(action === 'deposit' && paymentMethod === 'mobile_money')) {
     return NextResponse.json({ success: false, error: 'An organization account is required' }, { status: 400 });
   }
   if (typeof amount !== 'string' && typeof amount !== 'number' || !MAX_AMOUNT.test(String(amount)) || Number(amount) <= 0) {
@@ -153,18 +155,25 @@ export async function POST(request) {
         if (action === 'withdrawal' && !counterpartyName) {
           return NextResponse.json({ success: false, error: 'Recipient name is required for a MarzPay withdrawal' }, { status: 400 });
         }
+        const settlementAccount = action === 'deposit'
+          ? await getMarzpaySettlementAccount(organizationId)
+          : null;
+        if (action === 'deposit' && !settlementAccount) {
+          return NextResponse.json({ success: false, error: 'Configure an active UGX MarzPay settlement account in settings first' }, { status: 409 });
+        }
+        const targetAccountId = action === 'deposit' ? settlementAccount.id : accountId;
         const selectedAccount = await query(
           `SELECT id, name FROM public.accounts
             WHERE id = $1 AND organization_id = $2
               AND currency = 'UGX' AND is_active IS TRUE AND status = 'active'`,
-          [accountId, organizationId]
+          [targetAccountId, organizationId]
         );
         if (!selectedAccount.rows[0]) {
           return NextResponse.json({ success: false, error: 'Select an active UGX organization account' }, { status: 400 });
         }
         const organizationTransaction = {
           transaction_scope: 'organization',
-          account_id: accountId,
+          account_id: targetAccountId,
           classification,
           transaction_date: normalizedDate,
           external_reference: reference,
@@ -174,7 +183,7 @@ export async function POST(request) {
         };
         const started = action === 'deposit'
           ? await createMobileMoneyCollection({
-            amountUgx: Number(amount), phone, organizationAccountId: accountId,
+            amountUgx: Number(amount), phone, organizationAccountId: targetAccountId,
             idempotencyKey, userId: permission.auth.userId, callbackUrl: callbackUrl(),
             reason: reason.trim(), depositorName: counterpartyName,
             receiverName: selectedAccount.rows[0].name, organizationTransaction,
@@ -196,7 +205,7 @@ export async function POST(request) {
             status: started.status,
             direction: action === 'deposit' ? 'collection' : 'disbursement',
             amount_minor: Number(amount),
-            account_id: accountId,
+            account_id: targetAccountId,
             account_name: selectedAccount.rows[0].name,
             failure_reason: started.failureReason || null,
             ledger_status: started.ledgerStatus || null,
