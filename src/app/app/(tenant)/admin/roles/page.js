@@ -147,6 +147,19 @@ export default function AdminRolesPage() {
     }
   };
 
+  const openCreateRole = () => {
+    const highestHierarchy = roles.reduce((highest, role) =>
+      Math.max(highest, Number(role.hierarchy_level) || 0), 0);
+    const existingAuthorities = roles
+      .map(role => Number(role.authority_level))
+      .filter(level => Number.isFinite(level) && level > 0);
+    const lowestAuthority = existingAuthorities.length ? Math.min(...existingAuthorities) : 20;
+    setNewRoleHierarchy(Math.min(100, Math.max(4, highestHierarchy) + 1));
+    setNewRoleAuthority(Math.max(1, Math.min(20, lowestAuthority - 1)));
+    setShowCreate(true);
+    setSelectedRole(null);
+  };
+
   const deleteRole = async (roleId) => {
     if (!await confirmDangerous('Users with this role will lose associated permissions.', 'Delete Role')) return;
     try {
@@ -329,7 +342,7 @@ export default function AdminRolesPage() {
           <p className="text-sm text-muted-foreground mt-1">{roles.length} roles configured &middot; Enterprise RBAC with hierarchy enforcement</p>
         </div>
         <button
-          onClick={() => { setShowCreate(true); setSelectedRole(null); }}
+          onClick={openCreateRole}
           className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white transition-opacity hover:opacity-90"
           style={{ background: 'var(--theme-primary, #3b82f6)' }}
         >
@@ -412,17 +425,27 @@ export default function AdminRolesPage() {
                 </div>
                 <div>
                   <label className="block text-sm text-muted-foreground mb-1">Description</label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={3}
                     value={newRoleDescription}
                     onChange={(e) => setNewRoleDescription(e.target.value)}
                     placeholder="Optional description"
-                    className="w-full px-3 py-2 bg-muted dark:bg-white/[0.06] border border-border dark:border-white/[0.10] rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
+                    className="w-full resize-y px-3 py-2 bg-muted dark:bg-white/[0.06] border border-border dark:border-white/[0.10] rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm"
                   />
                 </div>
               </div>
-              <HierarchySelector value={newRoleHierarchy} onChange={setNewRoleHierarchy} />
-              <AuthorityLevelInput value={newRoleAuthority} onChange={setNewRoleAuthority} />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-muted/40 px-4 py-3">
+                  <p className="text-sm font-medium text-foreground">Hierarchy level <span className="text-muted-foreground">(automatic)</span></p>
+                  <p className="mt-1 text-lg font-semibold text-foreground">{newRoleHierarchy} · {getHierarchyLabel(newRoleHierarchy)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Assigned below the current lowest role in the hierarchy.</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/40 px-4 py-3">
+                  <p className="text-sm font-medium text-foreground">Authority level <span className="text-muted-foreground">(automatic)</span></p>
+                  <p className="mt-1 text-lg font-semibold text-foreground">{newRoleAuthority} · Least privilege</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Assigned below existing role authority to avoid granting extra access.</p>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <DepartmentSelector value={newRoleDepartment} onChange={setNewRoleDepartment} />
                 <div>
