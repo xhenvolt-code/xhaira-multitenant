@@ -26,6 +26,7 @@ export async function GET(request) {
                         ELSE 'offline'
                       END AS presence_status,
                       up.last_ping AS last_seen_at,
+                      u.role AS user_role, u.is_superadmin AS user_is_superadmin,
                       (SELECT COALESCE(json_agg(json_build_object(
                         'id', sr_r.id, 'name', sr_r.name,
                         'authority_level', sr_r.authority_level,
@@ -56,7 +57,63 @@ export async function GET(request) {
     if (status) { params.push(status); sql += ` AND s.status = $${params.length}`; }
     sql += ` ORDER BY s.joined_at DESC NULLS LAST, s.created_at DESC`;
     const result = await withOrganizationRbac(perm.auth, () => query(sql, params));
-    return NextResponse.json({ success: true, data: result.rows });
+    const superadmins = await withOrganizationRbac(perm.auth, () => query(
+      `SELECT u.id, u.name, u.email, u.status, u.is_active, u.created_at,
+              CASE
+                WHEN up.last_ping > NOW() - INTERVAL '60 seconds' THEN 'online'
+                WHEN up.last_ping > NOW() - INTERVAL '5 minutes' THEN 'away'
+                ELSE 'offline'
+              END AS presence_status,
+              up.last_ping AS last_seen_at
+         FROM public.users u
+         LEFT JOIN public.user_presence up
+           ON up.user_id = u.id AND up.organization_id = u.organization_id
+        WHERE u.organization_id = $1
+          AND (LOWER(u.role) = 'superadmin' OR u.is_superadmin IS TRUE)
+          AND NOT EXISTS (
+            SELECT 1 FROM public.staff s
+             WHERE s.organization_id = u.organization_id
+               AND (COALESCE(s.linked_user_id, s.user_id) = u.id
+                    OR (s.linked_user_id IS NULL AND s.user_id IS NULL
+                        AND s.email IS NOT NULL AND LOWER(s.email) = LOWER(u.email)))
+          )`,
+      [perm.auth.organizationId]
+    ));
+    const directorRows = superadmins.rows.map(user => ({
+      id: `organization-director-${user.id}`,
+      name: user.name,
+      email: user.email,
+      role: 'CEO',
+      role_name: 'CEO',
+      position: 'Chief Executive Officer',
+      status: user.status || (user.is_active ? 'active' : 'inactive'),
+      account_status: user.is_active ? 'active' : 'suspended',
+      user_id: user.id,
+      linked_user_id: user.id,
+      manager_id: null,
+      department: null,
+      dept_name: null,
+      hierarchy_level: 1,
+      presence_status: user.presence_status,
+      last_seen_at: user.last_seen_at,
+      assigned_roles: [{ id: `organization-director-role-${user.id}`, name: 'Top-level director (CEO)' }],
+      is_organization_director: true,
+      created_at: user.created_at,
+    }));
+    const staffRows = result.rows.map(row => {
+      if (String(row.user_role || row.role || '').toLowerCase() !== 'superadmin' && row.user_is_superadmin !== true) return row;
+      return {
+        ...row,
+        role: 'CEO',
+        role_name: 'CEO',
+        position: row.position || 'Chief Executive Officer',
+        hierarchy_level: 1,
+        is_organization_director: true,
+        assigned_roles: [{ id: `organization-director-role-${row.id}`, name: 'Top-level director (CEO)' }],
+      };
+    });
+    const rows = [...directorRows, ...staffRows];
+    return NextResponse.json({ success: true, data: rows });
   } catch (error) {
     console.error('[Staff] GET error:', error);
     return NextResponse.json({ success: false, error: 'Failed to fetch staff' }, { status: 500 });

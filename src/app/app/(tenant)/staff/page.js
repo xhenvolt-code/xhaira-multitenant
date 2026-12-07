@@ -692,6 +692,9 @@ export default function StaffPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-foreground">{s.name}</span>
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${WORK_STATUS_STYLES[s.status] || 'bg-muted text-foreground'}`}>{s.status}</span>
+                      {s.is_organization_director && (
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Top-level director · CEO</span>
+                      )}
                       {s.account_status && s.account_status !== 'active' && (
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${ACCOUNT_STATUS_STYLES[s.account_status]}`}>{s.account_status}</span>
                       )}
@@ -726,8 +729,7 @@ export default function StaffPage() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {s.salary && <span className="text-sm font-medium text-foreground whitespace-nowrap">{s.salary_currency || 'UGX'} {Math.round(parseFloat(s.salary)).toLocaleString()}/mo</span>}
-                  {/* Create Account button — only shown when no linked account and viewer has authority */}
-                  {!linked && canCreateAccounts && (
+                  {!s.is_organization_director && !linked && canCreateAccounts && (
                     <button
                       onClick={() => setCreateAccountFor(s)}
                       title="Create user account for this staff member"
@@ -736,8 +738,10 @@ export default function StaffPage() {
                       <Key className="w-3.5 h-3.5" />Create Account
                     </button>
                   )}
-                  <button onClick={() => startEdit(s)} className="p-1.5 rounded hover:bg-muted"><Pencil className="w-4 h-4 text-muted-foreground" /></button>
-                  <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></button>
+                  {!s.is_organization_director && <>
+                    <button onClick={() => startEdit(s)} className="p-1.5 rounded hover:bg-muted"><Pencil className="w-4 h-4 text-muted-foreground" /></button>
+                    <button onClick={() => deleteStaff(s.id)} className="p-1.5 rounded hover:bg-red-50 text-red-500"><Trash2 className="w-4 h-4" /></button>
+                  </>}
                 </div>
               </div>
             );
