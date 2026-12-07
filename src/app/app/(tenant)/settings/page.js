@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Save, User, Lock, Bell, DollarSign, Palette, ChevronRight, Landmark, Building2, Banknote } from 'lucide-react';
+import { Save, User, Lock, Bell, DollarSign, Palette, ChevronRight, Landmark, Building2, Banknote, Sparkles, Loader2 } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 import Link from 'next/link';
@@ -28,6 +28,9 @@ export default function SettingsPage() {
   const [organizationSaved, setOrganizationSaved] = useState(false);
   const [organizationError, setOrganizationError] = useState('');
   const [logoPreviewError, setLogoPreviewError] = useState(false);
+  const [logoSourceFile, setLogoSourceFile] = useState(null);
+  const [logoProcessing, setLogoProcessing] = useState(false);
+  const [logoProcessingMessage, setLogoProcessingMessage] = useState('');
   const { hasPermission, loading: permissionsLoading, refreshPermissions } = usePermissions();
   const canManageOrganization = !permissionsLoading && hasPermission('settings.manage');
 
@@ -104,11 +107,123 @@ export default function SettingsPage() {
       event.target.value = '';
       return;
     }
+    setLogoSourceFile(file);
+    setLogoPreviewError(false);
+    setOrganizationError('');
     const reader = new FileReader();
     reader.onload = () => setOrganizationForm((formState) => ({ ...formState, logo_url: String(reader.result || '') }));
     reader.onerror = () => setOrganizationError('Unable to read the selected logo.');
     reader.readAsDataURL(file);
     event.target.value = '';
+  };
+
+  const removeOrganizationLogoBackground = async () => {
+    setOrganizationError('');
+    setLogoProcessing(true);
+    setLogoProcessingMessage('Loading background removal model…');
+    try {
+      let sourceFile = logoSourceFile;
+      if (!sourceFile && organizationForm.logo_url.startsWith('data:image/')) {
+        const response = await fetch(organizationForm.logo_url);
+        sourceFile = await response.blob();
+      }
+      if (!sourceFile) throw new Error('Upload an image file first to remove its background.');
+      if (sourceFile.type === 'image/gif') {
+        throw new Error('Background cleanup supports PNG, JPEG, and WebP. Upload a still image instead of a GIF.');
+      }
+
+      const { removeBackground } = await import('@bg0/browser');
+      const result = await removeBackground(sourceFile, {
+        quality: 'quality',
+        onProgress: ({ progress, message }) => {
+          const percent = Number.isFinite(progress) ? Math.round(progress * 100) : null;
+          const statusMessage = message || 'Processing the logo';
+          setLogoProcessingMessage(percent === null ? statusMessage : `${statusMessage} ${percent}%`);
+        },
+      });
+
+      const bitmap = await createImageBitmap(result.blob);
+      const normalizedBlob = await new Promise((resolve, reject) => {
+        const size = 512;
+        const sourceCanvas = document.createElement('canvas');
+        sourceCanvas.width = size;
+        sourceCanvas.height = size;
+        const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true });
+        if (!sourceContext) {
+          bitmap.close();
+          reject(new Error('Your browser could not prepare the cleaned logo.'));
+          return;
+        }
+
+        const fitScale = Math.min(size / bitmap.width, size / bitmap.height);
+        const fitWidth = bitmap.width * fitScale;
+        const fitHeight = bitmap.height * fitScale;
+        sourceContext.drawImage(bitmap, (size - fitWidth) / 2, (size - fitHeight) / 2, fitWidth, fitHeight);
+        bitmap.close();
+
+        const pixels = sourceContext.getImageData(0, 0, size, size).data;
+        let minX = size;
+        let minY = size;
+        let maxX = -1;
+        let maxY = -1;
+        for (let y = 0; y < size; y += 1) {
+          for (let x = 0; x < size; x += 1) {
+            if (pixels[(y * size + x) * 4 + 3] > 12) {
+              minX = Math.min(minX, x);
+              minY = Math.min(minY, y);
+              maxX = Math.max(maxX, x);
+              maxY = Math.max(maxY, y);
+            }
+          }
+        }
+        if (maxX < minX || maxY < minY) {
+          reject(new Error('No visible logo was found after background removal. Try a clearer image.'));
+          return;
+        }
+
+        const padding = Math.ceil(Math.max(maxX - minX + 1, maxY - minY + 1) * 0.08);
+        const cropX = Math.max(0, minX - padding);
+        const cropY = Math.max(0, minY - padding);
+        const cropRight = Math.min(size, maxX + 1 + padding);
+        const cropBottom = Math.min(size, maxY + 1 + padding);
+        const cropWidth = cropRight - cropX;
+        const cropHeight = cropBottom - cropY;
+        const outputCanvas = document.createElement('canvas');
+        outputCanvas.width = size;
+        outputCanvas.height = size;
+        const outputContext = outputCanvas.getContext('2d');
+        if (!outputContext) {
+          reject(new Error('Your browser could not prepare the cleaned logo.'));
+          return;
+        }
+        const outputScale = Math.min((size * 0.86) / cropWidth, (size * 0.86) / cropHeight);
+        const outputWidth = cropWidth * outputScale;
+        const outputHeight = cropHeight * outputScale;
+        outputContext.drawImage(sourceCanvas, cropX, cropY, cropWidth, cropHeight,
+          (size - outputWidth) / 2, (size - outputHeight) / 2, outputWidth, outputHeight);
+        outputCanvas.toBlob((blob) => {
+          if (!blob) reject(new Error('Could not export the cleaned logo.'));
+          else if (blob.size > 1024 * 1024) reject(new Error('The cleaned logo is too large to save. Choose a smaller source image.'));
+          else resolve(blob);
+        }, 'image/png');
+      });
+
+      const cleanedLogo = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Could not read the cleaned logo.'));
+        reader.readAsDataURL(normalizedBlob);
+      });
+      setOrganizationForm((current) => ({ ...current, logo_url: cleanedLogo }));
+      setLogoSourceFile(null);
+      setLogoPreviewError(false);
+      setLogoProcessingMessage('Background removed. Save organization information to apply it.');
+    } catch (processingError) {
+      setLogoProcessingMessage('');
+      setOrganizationError(processingError.message || 'Could not remove the logo background. Try a smaller PNG, JPEG, or WebP image.');
+    } finally {
+      setLogoProcessing(false);
+    }
   };
 
   return (
@@ -202,14 +317,22 @@ export default function SettingsPage() {
                   <div className="space-y-2">
                     <input id="organization-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={uploadOrganizationLogo}
                       className="block max-w-full text-xs text-muted-foreground" />
-                    {organizationForm.logo_url && <button type="button" onClick={() => setOrganizationForm(f => ({ ...f, logo_url: '' }))} className="text-xs text-red-600 hover:underline">Remove logo</button>}
+                    <button type="button" onClick={removeOrganizationLogoBackground}
+                      disabled={logoProcessing || !(logoSourceFile || organizationForm.logo_url.startsWith('data:image/'))}
+                      className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+                      {logoProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                      {logoProcessing ? 'Cleaning logo…' : 'Remove background & fit icon'}
+                    </button>
+                    {logoProcessingMessage && <p role="status" className="max-w-xs text-xs text-muted-foreground">{logoProcessingMessage}</p>}
+                    {organizationForm.logo_url && <button type="button" onClick={() => { setLogoSourceFile(null); setOrganizationForm(f => ({ ...f, logo_url: '' })); }} className="text-xs text-red-600 hover:underline">Remove logo</button>}
                   </div>
                 </div>
                 {logoPreviewError && <p role="alert" className="text-xs text-red-600">This image URL could not be loaded. Use a direct, publicly accessible image URL or upload the image file.</p>}
+                <p className="text-xs text-muted-foreground">Background cleanup runs in your browser. The model is downloaded once and cached; the image is only saved after you press Save.</p>
                 <div>
                   <label htmlFor="organization-logo-url" className="block text-xs text-muted-foreground mb-1">Or use an image URL</label>
                   <input id="organization-logo-url" type="url" maxLength={2048} value={organizationForm.logo_url.startsWith('data:') ? '' : organizationForm.logo_url}
-                    onChange={e => setOrganizationForm(f => ({ ...f, logo_url: e.target.value }))} placeholder="https://example.org/logo.png"
+                    onChange={e => { setLogoSourceFile(null); setOrganizationForm(f => ({ ...f, logo_url: e.target.value })); }} placeholder="https://example.org/logo.png"
                     className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
                 </div>
               </div>

@@ -2,6 +2,12 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/current-user.js';
 import { RoutePermissionGuard } from '@/components/layout/RoutePermissionGuard';
 
+// This route group is authenticated, so its manifest can safely resolve the
+// current organization's name and icon before the page hydrates.
+export const metadata = {
+  manifest: '/api/organization/manifest',
+};
+
 /**
  * Protected App Layout
  * Server-side auth check before rendering any /app/* routes.

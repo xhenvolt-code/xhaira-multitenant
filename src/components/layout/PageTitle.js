@@ -2,9 +2,18 @@
 
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { usePermissions } from '@/components/providers/PermissionProvider';
+
+function getLogoVersion(logoUrl) {
+  let hash = 2166136261;
+  for (let index = 0; index < logoUrl.length; index += 1) {
+    hash ^= logoUrl.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
 
 /**
  * Page Title Component
@@ -18,6 +27,7 @@ export function PageTitle() {
   const organizationBranding = organization?.branding;
   const organizationCode = organizationBranding?.organization_code || organization?.organization_code || organization?.code || organization?.slug;
   const organizationLogo = organizationBranding?.logo_url || '';
+  const organizationLogoVersion = useMemo(() => getLogoVersion(organizationLogo), [organizationLogo]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Map routes to readable titles
@@ -55,14 +65,23 @@ export function PageTitle() {
   // Update HTML title
   useEffect(() => {
     document.title = fullTitle;
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest) {
+      manifest.href = organizationCode
+        ? `/api/organization/manifest?organization=${encodeURIComponent(organizationCode)}&logo=${organizationLogoVersion}`
+        : '/manifest.json';
+    }
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appleTitle) appleTitle.content = organizationCode || 'Xhaira';
     const iconLinks = document.querySelectorAll('link[rel~="icon"]');
-    iconLinks.forEach((icon) => { icon.href = organizationLogo || '/icons/icon-32x32.png'; });
+    const organizationIconUrl = organizationCode ? `/api/organization/icon?v=${organizationLogoVersion}` : '';
+    iconLinks.forEach((icon) => { icon.href = organizationIconUrl || '/icons/icon-32x32.png'; });
     const appleIcons = document.querySelectorAll('link[rel="apple-touch-icon"]');
     appleIcons.forEach((icon) => {
-      if (organizationLogo) icon.href = organizationLogo;
+      if (organizationIconUrl) icon.href = organizationIconUrl;
       else icon.href = '/apple-touch-icon.png';
     });
-  }, [fullTitle, organizationLogo]);
+  }, [fullTitle, organizationLogo, organizationCode, organizationLogoVersion]);
 
   const refreshCurrentRoute = () => {
     setRefreshing(true);
