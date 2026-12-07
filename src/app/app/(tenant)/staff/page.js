@@ -168,6 +168,7 @@ export default function StaffPage() {
   // User-account fields (only for new staff, not edit)
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [createLoginAccount, setCreateLoginAccount] = useState(true);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const toast = useToast();
@@ -250,19 +251,20 @@ export default function StaffPage() {
     setRoleFilterText('');
     setNewUsername('');
     setNewPassword('');
+    setCreateLoginAccount(true);
     setShowNewPassword(false);
   };
 
   const submit = async (e) => {
     e.preventDefault();
 
-    // For new staff, validate user account fields before submitting
+    // Validate credentials only when a login account is requested.
     if (!editId) {
-      if (!newUsername.trim() || newUsername.trim().length < 3) {
+      if (createLoginAccount && (!newUsername.trim() || newUsername.trim().length < 3)) {
         toast.error('Username must be at least 3 characters');
         return;
       }
-      if (!newPassword || newPassword.length < 8) {
+      if (createLoginAccount && (!newPassword || newPassword.length < 8)) {
         toast.error('Temporary password must be at least 8 characters');
         return;
       }
@@ -288,8 +290,11 @@ export default function StaffPage() {
 
       // Attach user account fields for new staff creation
       if (!editId) {
-        body.username = newUsername.trim().toLowerCase();
-        body.password = newPassword;
+        body.create_account = createLoginAccount;
+        if (createLoginAccount) {
+          body.username = newUsername.trim().toLowerCase();
+          body.password = newPassword;
+        }
       }
 
       const method = editId ? 'PATCH' : 'POST';
@@ -318,7 +323,9 @@ export default function StaffPage() {
         }
         const msg = editId
           ? 'Staff updated'
-          : `Staff added. Login username: ${result.user?.username || newUsername}`;
+          : result.account_created
+            ? `Staff added. Login username: ${result.user?.username || newUsername}`
+            : 'Staff added. You can create their login account later.';
         toast.success(msg);
         setShowForm(false);
         setEditId(null);
@@ -469,8 +476,8 @@ export default function StaffPage() {
               <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
             </div>
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">Email {!editId && <span className="text-red-500">*</span>}</label>
-              <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required={!editId} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
+              <label className="block text-sm text-muted-foreground mb-1">Email {!editId && createLoginAccount && <span className="text-red-500">*</span>}</label>
+              <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required={!editId && createLoginAccount} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
             </div>
             <div>
               <label className="block text-sm text-muted-foreground mb-1">Phone</label>
@@ -537,17 +544,18 @@ export default function StaffPage() {
               )}
             </div>
 
-            {/* User Account — required for new staff, hidden on edit */}
+            {/* Login account is optional when onboarding new staff. */}
             {!editId && (
               <>
                 <div className="md:col-span-3 pt-1">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  <label className="flex items-center gap-2 text-sm font-medium text-foreground cursor-pointer">
+                    <input type="checkbox" checked={createLoginAccount} onChange={e => setCreateLoginAccount(e.target.checked)} className="rounded border-border" />
                     <Lock className="w-3.5 h-3.5" />
-                    <span>User Account (required)</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">Staff must have a login account. They will be prompted to set a permanent password on first login.</p>
+                    <span>Create a login account now</span>
+                  </label>
+                  <p className="text-xs text-muted-foreground mt-0.5">{createLoginAccount ? 'They will be prompted to set a permanent password on first login.' : 'You can create a login account for this staff member later from the staff list.'}</p>
                 </div>
-                <div>
+                {createLoginAccount && <div>
                   <label className="block text-sm text-muted-foreground mb-1">Username <span className="text-red-500">*</span></label>
                   <input
                     value={newUsername}
@@ -555,8 +563,8 @@ export default function StaffPage() {
                     required minLength={3} placeholder="e.g. john.doe"
                     className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
                   />
-                </div>
-                <div className="md:col-span-2">
+                </div>}
+                {createLoginAccount && <div className="md:col-span-2">
                   <label className="block text-sm text-muted-foreground mb-1">Temporary Password <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <input
@@ -585,7 +593,7 @@ export default function StaffPage() {
                       ))}
                     </ul>
                   )}
-                </div>
+                </div>}
               </>
             )}
 

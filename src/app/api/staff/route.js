@@ -80,7 +80,7 @@ export async function GET(request) {
       [perm.auth.organizationId]
     ));
     const directorRows = superadmins.rows.map(user => ({
-      id: `organization-director-${user.id}`,
+      id: user.id,
       name: user.name,
       email: user.email,
       role: 'CEO',
@@ -120,8 +120,7 @@ export async function GET(request) {
   }
 }
 
-// POST /api/staff — ATOMIC: creates user + staff in ONE transaction.
-// username, password, email, role_id, and department_id are ALL required.
+// POST /api/staff — creates staff and salary wallet atomically; login creation is optional.
 export async function POST(request) {
   const perm = await requirePermission(request, 'staff.create');
   if (perm instanceof NextResponse) return perm;
@@ -136,11 +135,12 @@ export async function POST(request) {
     role_id, status = 'active', joined_at, notes, position,
     salary, salary_currency = 'UGX', salary_account_id,
     manager_id, hire_date, photo_url,
-    username, password,
+    username, password, create_account = true,
     // Legacy nested wrapper still accepted
     account,
   } = body;
 
+  const shouldCreateAccount = create_account !== false;
   const resolvedUsername = (username || account?.username || '').trim();
   const resolvedPassword = password || account?.password || '';
 
@@ -148,11 +148,11 @@ export async function POST(request) {
   const errors = [];
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!name?.trim())                           errors.push('Full name is required');
-  if (!email?.trim())                          errors.push('Email is required');
-  if (!resolvedUsername)                       errors.push('Username is required');
-  else if (resolvedUsername.length < 3)        errors.push('Username must be at least 3 characters');
-  if (!resolvedPassword)                       errors.push('Temporary password is required');
-  else if (resolvedPassword.length < 8)        errors.push('Password must be at least 8 characters');
+  if (shouldCreateAccount && !email?.trim()) errors.push('Email is required to create a login account');
+  if (shouldCreateAccount && !resolvedUsername) errors.push('Username is required to create a login account');
+  else if (shouldCreateAccount && resolvedUsername.length < 3) errors.push('Username must be at least 3 characters');
+  if (shouldCreateAccount && !resolvedPassword) errors.push('Temporary password is required to create a login account');
+  else if (shouldCreateAccount && resolvedPassword.length < 8) errors.push('Password must be at least 8 characters');
   if (!role_id)                                errors.push('Role is required');
   if (!department_id)                          errors.push('Department is required');
   if (role_id && !uuidPattern.test(role_id)) errors.push('Role ID must be a valid UUID');
@@ -164,13 +164,13 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: errors.join('; ') }, { status: 400 });
   }
 
-  const cleanEmail    = email.trim().toLowerCase();
+  const cleanEmail    = (email || '').trim().toLowerCase();
   const cleanUsername = resolvedUsername.toLowerCase();
 
   // ── Pre-flight DB checks (before opening transaction) ─────────────────────
   const [emailCheck, usernameCheck, roleCheck, deptCheck] = await withOrganizationRbac(auth, () => Promise.all([
-    query('SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2', [cleanEmail, auth.organizationId]),
-    query('SELECT id FROM users WHERE LOWER(username) = $1 AND organization_id = $2', [cleanUsername, auth.organizationId]),
+    shouldCreateAccount ? query('SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2', [cleanEmail, auth.organizationId]) : Promise.resolve({ rows: [] }),
+    shouldCreateAccount ? query('SELECT id FROM users WHERE LOWER(username) = $1 AND organization_id = $2', [cleanUsername, auth.organizationId]) : Promise.resolve({ rows: [] }),
     query('SELECT id, name, authority_level FROM roles WHERE id = $1 AND organization_id = $2 AND is_active = true', [role_id, auth.organizationId]),
     query('SELECT id, name FROM departments WHERE id = $1 AND organization_id = $2', [department_id, auth.organizationId]),
   ]));
@@ -183,6 +183,17 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: 'Selected role not found.' }, { status: 400 });
   if (deptCheck.rows.length === 0)
     return NextResponse.json({ success: false, error: 'Selected department not found.' }, { status: 400 });
+  if (manager_id) {
+    const managerResult = await withOrganizationRbac(auth, () => query(
+      `SELECT EXISTS (SELECT 1 FROM public.staff WHERE id = $1 AND organization_id = $2)
+              OR EXISTS (SELECT 1 FROM public.users WHERE id = $1 AND organization_id = $2
+                          AND (LOWER(role) = 'superadmin' OR is_superadmin IS TRUE)) AS valid_manager`,
+      [manager_id, auth.organizationId]
+    ));
+    if (!managerResult.rows[0]?.valid_manager) {
+      return NextResponse.json({ success: false, error: 'Selected manager was not found in this organization.' }, { status: 400 });
+    }
+  }
 
   const role = roleCheck.rows[0];
   const dept = deptCheck.rows[0];
@@ -197,7 +208,7 @@ export async function POST(request) {
   }
 
   // Hash password before the transaction (CPU work)
-  const passwordHash = await hashPassword(resolvedPassword);
+  const passwordHash = shouldCreateAccount ? await hashPassword(resolvedPassword) : null;
 
   // ── Atomic transaction ─────────────────────────────────────────────────────
   const client = await withOrganizationRbac(auth, () => getPool().connect());
@@ -208,19 +219,38 @@ export async function POST(request) {
 
   try {
     await client.query('BEGIN');
+    await client.query("SELECT set_config('app.organization_id', $1, true)", [auth.organizationId]);
 
-    // Step 1: Create user account
-    transactionStep = 'create user';
-    const userResult = await client.query(
-      `INSERT INTO users
-         (email, username, name, password_hash, role, role_id, organization_id,
-          status, is_active, must_reset_password, first_login_completed, authority_level)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'active',true,true,false,$8)
-       RETURNING id, email, username, name, role, authority_level`,
-      [cleanEmail, cleanUsername, name.trim(), passwordHash,
-       'user', role_id, auth.organizationId, role.authority_level ?? 10]
-    );
-    newUser = userResult.rows[0];
+    if (shouldCreateAccount) {
+      transactionStep = 'create user';
+      const userResult = await client.query(
+        `INSERT INTO users
+           (email, username, name, password_hash, role, role_id, organization_id,
+            status, is_active, must_reset_password, first_login_completed, authority_level)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',true,true,false,$8)
+         RETURNING id, email, username, name, role, authority_level`,
+        [cleanEmail, cleanUsername, name.trim(), passwordHash,
+         'user', role_id, auth.organizationId, role.authority_level ?? 10]
+      );
+      newUser = userResult.rows[0];
+    }
+
+    if (manager_id) {
+      transactionStep = 'resolve manager';
+      await client.query(
+        `INSERT INTO public.staff
+           (id, name, role, role_id, status, joined_at, email, position,
+            user_id, linked_user_id, organization_id)
+         SELECT u.id, u.name, 'CEO', u.role_id, 'active', CURRENT_DATE,
+                u.email, 'Chief Executive Officer', u.id, u.id, u.organization_id
+           FROM public.users u
+          WHERE u.id = $1 AND u.organization_id = $2
+            AND (LOWER(u.role) = 'superadmin' OR u.is_superadmin IS TRUE)
+            AND NOT EXISTS (SELECT 1 FROM public.staff s WHERE s.id = u.id AND s.organization_id = u.organization_id)
+         ON CONFLICT (id) DO NOTHING`,
+        [manager_id, auth.organizationId]
+      );
+    }
 
     // Step 2: Create staff record linked to user
     transactionStep = 'create staff record';
@@ -235,13 +265,13 @@ export async function POST(request) {
       [
         name.trim(), role.name, role_id, status,
         joined_at || null, notes || null,
-        cleanEmail, phone || null,
+        cleanEmail || null, phone || null,
         dept.name, department_id,
         position || null,
         salary ? parseFloat(salary) : null, salary_currency,
         salary_account_id || null, manager_id || null,
         hire_date || null, photo_url || null,
-        newUser.id,
+        newUser?.id || null,
         auth.organizationId,
       ]
     );
@@ -257,8 +287,10 @@ export async function POST(request) {
     });
 
     // Step 3: Back-link user → staff
-    transactionStep = 'link user to staff';
-    await client.query('UPDATE users SET staff_id = $1 WHERE id = $2 AND organization_id = $3', [newStaff.id, newUser.id, auth.organizationId]);
+    if (newUser) {
+      transactionStep = 'link user to staff';
+      await client.query('UPDATE users SET staff_id = $1 WHERE id = $2 AND organization_id = $3', [newStaff.id, newUser.id, auth.organizationId]);
+    }
 
     // Step 4: staff_roles junction entry
     transactionStep = 'assign staff role';
@@ -303,12 +335,12 @@ export async function POST(request) {
       query(
         `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details) VALUES ($1,'CREATE','staff',$2,$3)`,
         [auth.userId, newStaff.id,
-         JSON.stringify({ name: name.trim(), department: dept.name, position: position || null, accountCreated: true })]
+         JSON.stringify({ name: name.trim(), department: dept.name, position: position || null, accountCreated: Boolean(newUser) })]
       ),
     ]);
     dispatch('staff_created', {
       entityType: 'staff', entityId: newStaff.id,
-      description: `Staff member "${name.trim()}" was added with user account`,
+      description: `Staff member "${name.trim()}" was added${newUser ? ' with a user account' : ''}`,
       actorId: auth.userId,
       metadata: { name: name.trim(), department: dept.name, position: position || null },
     });
@@ -319,12 +351,13 @@ export async function POST(request) {
       success: true,
       data: newStaff,
       employee_wallet: employeeWallet,
-      user: {
+      user: newUser ? {
         id: newUser.id,
         username: newUser.username,
         email: newUser.email,
         mustResetPassword: true,
-      },
+      } : null,
+      account_created: Boolean(newUser),
     },
     { status: 201 }
   );
@@ -353,16 +386,46 @@ export async function PATCH(request) {
         (typeof fields.role_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fields.role_id))) {
       return NextResponse.json({ success: false, error: 'role_id must be a valid role UUID' }, { status: 400 });
     }
+    if (fields.manager_id &&
+        (typeof fields.manager_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fields.manager_id))) {
+      return NextResponse.json({ success: false, error: 'manager_id must be a valid manager UUID' }, { status: 400 });
+    }
     const updates = [];
     const values = [];
     allowed.forEach(f => {
       if (fields[f] !== undefined && !(f === 'role' && fields.role_id !== undefined)) {
-        values.push(fields[f]);
+        values.push(f === 'manager_id' && fields[f] === '' ? null : fields[f]);
         updates.push(`${f} = $${values.length}`);
       }
     });
     if (updates.length === 0) return NextResponse.json({ success: false, error: 'No fields to update' }, { status: 400 });
     await client.query('BEGIN');
+    await client.query("SELECT set_config('app.organization_id', $1, true)", [auth.organizationId]);
+    if (fields.manager_id) {
+      const manager = await client.query(
+        `SELECT EXISTS (SELECT 1 FROM public.staff WHERE id = $1 AND organization_id = $2)
+                OR EXISTS (SELECT 1 FROM public.users WHERE id = $1 AND organization_id = $2
+                            AND (LOWER(role) = 'superadmin' OR is_superadmin IS TRUE)) AS valid_manager`,
+        [fields.manager_id, auth.organizationId]
+      );
+      if (!manager.rows[0]?.valid_manager) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ success: false, error: 'Selected manager was not found in this organization' }, { status: 400 });
+      }
+      await client.query(
+        `INSERT INTO public.staff
+           (id, name, role, role_id, status, joined_at, email, position,
+            user_id, linked_user_id, organization_id)
+         SELECT u.id, u.name, 'CEO', u.role_id, 'active', CURRENT_DATE,
+                u.email, 'Chief Executive Officer', u.id, u.id, u.organization_id
+           FROM public.users u
+          WHERE u.id = $1 AND u.organization_id = $2
+            AND (LOWER(u.role) = 'superadmin' OR u.is_superadmin IS TRUE)
+            AND NOT EXISTS (SELECT 1 FROM public.staff s WHERE s.id = u.id AND s.organization_id = u.organization_id)
+         ON CONFLICT (id) DO NOTHING`,
+        [fields.manager_id, auth.organizationId]
+      );
+    }
     const current = await client.query(
       'SELECT id, role_id, user_id, linked_user_id FROM public.staff WHERE id = $1 AND organization_id = $2 FOR UPDATE',
       [id, auth.organizationId]
