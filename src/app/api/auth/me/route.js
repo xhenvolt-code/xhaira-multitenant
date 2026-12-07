@@ -184,7 +184,10 @@ export async function GET(request) {
           created_at: user.created_at,
         },
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      }
     );
   } catch (error) {
     console.error('Get user error:', error);

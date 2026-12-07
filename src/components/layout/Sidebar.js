@@ -198,9 +198,9 @@ export default function Sidebar() {
         >
           <div className="w-8 h-8 shrink-0 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/20 overflow-hidden">
             {sidebarLogoUrl && !logoFailed ? (
-              <img src={sidebarLogoUrl} alt="Organization logo" className="h-full w-full object-contain bg-white" referrerPolicy="no-referrer" onError={() => setLogoFailed(true)} />
+              <img src={sidebarLogoUrl} alt={`${sidebarAppName} logo`} className="h-full w-full object-contain bg-white" referrerPolicy="no-referrer" onError={() => setLogoFailed(true)} />
             ) : (
-              <Building2 size={17} className="text-white" aria-hidden="true" />
+              <span className="text-[10px] font-bold text-white" aria-label={`${sidebarAppName} logo unavailable`}>{sidebarAppName.slice(0, 2)}</span>
             )}
           </div>
           {!isCollapsed && (

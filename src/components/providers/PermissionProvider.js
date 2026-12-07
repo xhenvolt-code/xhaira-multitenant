@@ -32,7 +32,9 @@ export function PermissionProvider({ children }) {
 
   const loadPermissions = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/me', { credentials: 'include' });
+      // Organization branding (including its logo) can change in Settings, so
+      // don't allow a cached user response to keep serving stale branding.
+      const res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
       if (!res.ok) {
         setState(prev => ({ ...prev, loading: false }));
         return;

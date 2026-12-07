@@ -27,8 +27,11 @@ export default function SettingsPage() {
   const [organizationSaving, setOrganizationSaving] = useState(false);
   const [organizationSaved, setOrganizationSaved] = useState(false);
   const [organizationError, setOrganizationError] = useState('');
+  const [logoPreviewError, setLogoPreviewError] = useState(false);
   const { hasPermission, loading: permissionsLoading, refreshPermissions } = usePermissions();
   const canManageOrganization = !permissionsLoading && hasPermission('settings.manage');
+
+  useEffect(() => setLogoPreviewError(false), [organizationForm.logo_url]);
 
   useEffect(() => {
     fetchWithAuth('/api/auth/me').then(r => r.json()).then(j => {
@@ -192,7 +195,7 @@ export default function SettingsPage() {
                 <label htmlFor="organization-logo" className="block text-sm text-muted-foreground">Sidebar logo</label>
                 <div className="flex items-center gap-3">
                   {organizationForm.logo_url ? (
-                    <img src={organizationForm.logo_url} alt="Organization logo preview" className="h-12 w-12 rounded-lg border border-border object-contain bg-white p-1" />
+                    <img src={organizationForm.logo_url} alt="Organization logo preview" onError={() => setLogoPreviewError(true)} className="h-12 w-12 rounded-lg border border-border object-contain bg-white p-1" />
                   ) : (
                     <div className="h-12 w-12 rounded-lg border border-border bg-muted flex items-center justify-center text-muted-foreground"><Building2 className="h-5 w-5" /></div>
                   )}
@@ -202,6 +205,7 @@ export default function SettingsPage() {
                     {organizationForm.logo_url && <button type="button" onClick={() => setOrganizationForm(f => ({ ...f, logo_url: '' }))} className="text-xs text-red-600 hover:underline">Remove logo</button>}
                   </div>
                 </div>
+                {logoPreviewError && <p role="alert" className="text-xs text-red-600">This image URL could not be loaded. Use a direct, publicly accessible image URL or upload the image file.</p>}
                 <div>
                   <label htmlFor="organization-logo-url" className="block text-xs text-muted-foreground mb-1">Or use an image URL</label>
                   <input id="organization-logo-url" type="url" maxLength={2048} value={organizationForm.logo_url.startsWith('data:') ? '' : organizationForm.logo_url}

@@ -55,10 +55,13 @@ export function PageTitle() {
   // Update HTML title
   useEffect(() => {
     document.title = fullTitle;
-    const icon = document.querySelector('link[rel~="icon"]');
-    if (icon) icon.href = organizationLogo || '/icons/icon-32x32.png';
-    const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
-    if (appleIcon && organizationLogo) appleIcon.href = organizationLogo;
+    const iconLinks = document.querySelectorAll('link[rel~="icon"]');
+    iconLinks.forEach((icon) => { icon.href = organizationLogo || '/icons/icon-32x32.png'; });
+    const appleIcons = document.querySelectorAll('link[rel="apple-touch-icon"]');
+    appleIcons.forEach((icon) => {
+      if (organizationLogo) icon.href = organizationLogo;
+      else icon.href = '/apple-touch-icon.png';
+    });
   }, [fullTitle, organizationLogo]);
 
   const refreshCurrentRoute = () => {

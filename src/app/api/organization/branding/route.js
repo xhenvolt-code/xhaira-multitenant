@@ -27,7 +27,7 @@ export async function GET(request) {
       } finally { await client.release(); }
     });
     if (!data) return NextResponse.json({ success: false, error: 'Organization not found' }, { status: 404 });
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const status = error.status || (error.message === 'Unauthorized' ? 401 : 500);
     console.error('[Organization branding] GET error:', error.message);
@@ -125,7 +125,7 @@ export async function PATCH(request) {
         throw error;
       } finally { await client.release(); }
     });
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const status = error.status || (error.message === 'Unauthorized' ? 401 : 500);
     console.error('[Organization branding] PATCH error:', error.message);

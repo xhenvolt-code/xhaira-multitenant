@@ -27,6 +27,7 @@ export function MobileDrawer({ isOpen, onClose, user }) {
   const organizationBranding = organization?.branding;
   const organizationCode = organizationBranding?.organization_code || organization?.organization_code || organization?.code || organization?.slug || 'XHAIRA';
   const organizationLogo = organizationBranding?.logo_url || '';
+  const [organizationLogoFailed, setOrganizationLogoFailed] = useState(false);
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
   const [expandedSections, setExpandedSections] = useState({
@@ -37,6 +38,8 @@ export function MobileDrawer({ isOpen, onClose, user }) {
     'Intellectual Property': false,
     Admin: false,
   });
+
+  useEffect(() => setOrganizationLogoFailed(false), [organizationLogo]);
 
   /**
    * Handle ESC key to close drawer
@@ -133,8 +136,8 @@ export function MobileDrawer({ isOpen, onClose, user }) {
         {/* Header with Close Button */}
         <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-background z-10">
           <div className="flex min-w-0 items-center gap-2">
-            {organizationLogo ? (
-              <img src={organizationLogo} alt={`${organizationCode} logo`} className="h-9 w-9 shrink-0 rounded-lg border border-border bg-white object-contain p-0.5" referrerPolicy="no-referrer" />
+            {organizationLogo && !organizationLogoFailed ? (
+              <img src={organizationLogo} alt={`${organizationCode} logo`} className="h-9 w-9 shrink-0 rounded-lg border border-border bg-white object-contain p-0.5" referrerPolicy="no-referrer" onError={() => setOrganizationLogoFailed(true)} />
             ) : (
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-xs font-bold text-blue-700">{organizationCode.slice(0, 2)}</span>
             )}
