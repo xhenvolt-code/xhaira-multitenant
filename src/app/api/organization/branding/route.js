@@ -16,8 +16,8 @@ export async function GET(request) {
           `SELECT o.name AS organization_name, COALESCE(cb.contact_phones, '') AS contact_phones,
                   COALESCE(cb.contact_email, '') AS contact_email, COALESCE(cb.website, '') AS website,
                   COALESCE(cb.address, '') AS address, o.slug AS organization_code,
-                  COALESCE(cb.use_organization_name_as_app_name, false) AS use_organization_name_as_app_name,
-                  COALESCE(cb.sidebar_app_name_mode, CASE WHEN cb.use_organization_name_as_app_name THEN 'organization_name' ELSE 'xhaira' END) AS sidebar_app_name_mode,
+                  false AS use_organization_name_as_app_name,
+                  'organization_code' AS sidebar_app_name_mode,
                   COALESCE(cb.logo_url, '') AS logo_url
              FROM public.organizations o
              LEFT JOIN public.company_branding cb ON cb.organization_id = o.id AND cb.is_active = true
@@ -47,9 +47,8 @@ export async function PATCH(request) {
     const website = clean(body.website, 500);
     const address = clean(body.address, 1000);
     const logoUrl = typeof body.logo_url === 'string' ? body.logo_url.trim() : '';
-    const sidebarAppNameMode = ['xhaira', 'organization_name', 'organization_code'].includes(body.sidebar_app_name_mode)
-      ? body.sidebar_app_name_mode
-      : body.use_organization_name_as_app_name === true ? 'organization_name' : 'xhaira';
+    // The signed-in app is identified by the organization code.
+    const sidebarAppNameMode = 'organization_code';
     if (name.length < 2) return NextResponse.json({ success: false, error: 'Organization name must have at least 2 characters' }, { status: 400 });
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ success: false, error: 'Enter a valid organization email' }, { status: 400 });
     if (website) {
@@ -81,7 +80,7 @@ export async function PATCH(request) {
           [name, auth.organizationId]
         );
         if (!org.rows[0]) throw new Error('Organization not found');
-        const useOrganizationName = sidebarAppNameMode === 'organization_name';
+        const useOrganizationName = false;
         const values = [name, phones || null, email || null, website || null, address || null,
           useOrganizationName, auth.userId, auth.organizationId, org.rows[0].slug, sidebarAppNameMode, logoUrl || null];
         const updated = await client.query(

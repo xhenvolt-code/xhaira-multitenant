@@ -16,7 +16,7 @@ export default function SettingsPage() {
     website: '',
     address: '',
     use_organization_name_as_app_name: false,
-    sidebar_app_name_mode: 'xhaira',
+    sidebar_app_name_mode: 'organization_code',
     organization_code: '',
     logo_url: '',
   });
@@ -107,12 +107,6 @@ export default function SettingsPage() {
     reader.readAsDataURL(file);
     event.target.value = '';
   };
-
-  const chooseSidebarName = (mode) => setOrganizationForm((formState) => ({
-    ...formState,
-    sidebar_app_name_mode: mode,
-    use_organization_name_as_app_name: mode === 'organization_name',
-  }));
 
   return (
     <div className="p-6 max-w-2xl mx-auto space-y-6">
@@ -215,24 +209,10 @@ export default function SettingsPage() {
                     className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
                 </div>
               </div>
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium text-foreground">Sidebar app name</legend>
-                <label className="flex items-center gap-2 text-sm text-foreground">
-                  <input type="radio" name="sidebar-app-name" value="xhaira" checked={organizationForm.sidebar_app_name_mode === 'xhaira'}
-                    onChange={() => chooseSidebarName('xhaira')} />
-                  Use XHAIRA
-                </label>
-                <label className="flex items-center gap-2 text-sm text-foreground">
-                  <input type="radio" name="sidebar-app-name" value="organization" checked={organizationForm.sidebar_app_name_mode === 'organization_name'}
-                    onChange={() => chooseSidebarName('organization_name')} />
-                  Use the organization name
-                </label>
-                <label className="flex items-center gap-2 text-sm text-foreground">
-                  <input type="radio" name="sidebar-app-name" value="organization-code" checked={organizationForm.sidebar_app_name_mode === 'organization_code'}
-                    onChange={() => chooseSidebarName('organization_code')} />
-                  Use organization code ({organizationForm.organization_code || 'your organization slug'})
-                </label>
-              </fieldset>
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-foreground">
+                <p className="font-medium">App identity</p>
+                <p className="mt-1 text-muted-foreground">The signed-in app uses your organization code and logo: <strong className="text-foreground">{organizationForm.organization_code || 'Organization code'}</strong>.</p>
+              </div>
             </>
           )}
           {organizationError && <p role="alert" className="text-sm text-red-600">{organizationError}</p>}

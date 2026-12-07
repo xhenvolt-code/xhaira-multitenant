@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronDown, LogOut } from 'lucide-react';
 import { menuItems as navMenuItems } from '@/lib/navigation-config';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 /**
  * Mobile Drawer Navigation
@@ -21,6 +22,11 @@ import { menuItems as navMenuItems } from '@/lib/navigation-config';
  */
 export function MobileDrawer({ isOpen, onClose, user }) {
   const pathname = usePathname();
+  const { user: currentUser } = usePermissions();
+  const organization = currentUser?.organization;
+  const organizationBranding = organization?.branding;
+  const organizationCode = organizationBranding?.organization_code || organization?.organization_code || organization?.code || organization?.slug || 'XHAIRA';
+  const organizationLogo = organizationBranding?.logo_url || '';
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
   const [expandedSections, setExpandedSections] = useState({
@@ -126,9 +132,14 @@ export function MobileDrawer({ isOpen, onClose, user }) {
       >
         {/* Header with Close Button */}
         <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-background z-10">
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Xhaira
-          </h1>
+          <div className="flex min-w-0 items-center gap-2">
+            {organizationLogo ? (
+              <img src={organizationLogo} alt={`${organizationCode} logo`} className="h-9 w-9 shrink-0 rounded-lg border border-border bg-white object-contain p-0.5" referrerPolicy="no-referrer" />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-xs font-bold text-blue-700">{organizationCode.slice(0, 2)}</span>
+            )}
+            <h1 className="truncate text-lg font-bold text-foreground" title={organizationCode}>{organizationCode}</h1>
+          </div>
           <button
             ref={closeButtonRef}
             onClick={onClose}

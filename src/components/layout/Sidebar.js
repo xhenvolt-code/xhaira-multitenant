@@ -81,13 +81,11 @@ export default function Sidebar() {
   const quickAddRef = useRef(null);
   const { user: permUser, hasPermission, hasModuleAccess, hasAnyPermission, hierarchyLevel, loading: permLoading } = usePermissions();
   const organizationBranding = permUser?.organization?.branding;
-  const sidebarNameMode = organizationBranding?.sidebar_app_name_mode
-    || (organizationBranding?.use_organization_name_as_app_name ? 'organization_name' : 'xhaira');
-  const sidebarAppName = sidebarNameMode === 'organization_code'
-    ? organizationBranding?.organization_code || permUser?.organization?.slug || 'XHAIRA'
-    : sidebarNameMode === 'organization_name'
-      ? organizationBranding?.organization_name || permUser?.organization?.name || 'XHAIRA'
-      : 'XHAIRA';
+  const sidebarAppName = organizationBranding?.organization_code
+    || permUser?.organization?.organization_code
+    || permUser?.organization?.code
+    || permUser?.organization?.slug
+    || 'XHAIRA';
   const sidebarLogoUrl = organizationBranding?.logo_url || '';
 
   useEffect(() => setLogoFailed(false), [sidebarLogoUrl]);

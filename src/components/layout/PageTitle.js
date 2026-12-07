@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 /**
  * Page Title Component
@@ -12,6 +13,11 @@ import { RefreshCw } from 'lucide-react';
 export function PageTitle() {
   const pathname = usePathname();
   const router = useRouter();
+  const { user } = usePermissions();
+  const organization = user?.organization;
+  const organizationBranding = organization?.branding;
+  const organizationCode = organizationBranding?.organization_code || organization?.organization_code || organization?.code || organization?.slug;
+  const organizationLogo = organizationBranding?.logo_url || '';
   const [refreshing, setRefreshing] = useState(false);
 
   // Map routes to readable titles
@@ -32,12 +38,21 @@ export function PageTitle() {
   };
 
   const pageTitle = routeTitles[pathname] || 'Xhaira';
-  const fullTitle = pageTitle === 'Xhaira' ? 'Xhaira - Executive Operating System' : `${pageTitle} | Xhaira`;
+  const fullTitle = organizationCode
+    ? (pageTitle === 'Xhaira' ? organizationCode : `${pageTitle} | ${organizationCode}`)
+    : pageTitle === 'Xhaira'
+      ? 'Xhaira - Organisation Operating System'
+      : `${pageTitle} | Xhaira`;
+
 
   // Update HTML title
   useEffect(() => {
     document.title = fullTitle;
-  }, [fullTitle]);
+    const icon = document.querySelector('link[rel~="icon"]');
+    if (icon) icon.href = organizationLogo || '/icons/icon-32x32.png';
+    const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+    if (appleIcon && organizationLogo) appleIcon.href = organizationLogo;
+  }, [fullTitle, organizationLogo]);
 
   const refreshCurrentRoute = () => {
     setRefreshing(true);
