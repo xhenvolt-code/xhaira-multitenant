@@ -27,8 +27,18 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
     const organizationAccountColumn = organizationAccountSchema.rows[0]?.ready
       ? 'organization_account_id'
       : 'NULL::uuid AS organization_account_id';
+    const feeCalculationSchema = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'payment_intents'
+            AND column_name = 'fee_calculation'
+       ) AS ready`
+    );
+    const feeCalculationColumn = feeCalculationSchema.rows[0]?.ready
+      ? 'fee_calculation'
+      : 'NULL::jsonb AS fee_calculation';
     const locked = await client.query(
-      `SELECT id, direction, status, ledger_status, transaction_id, amount_minor, metadata, fee_calculation,
+      `SELECT id, direction, status, ledger_status, transaction_id, amount_minor, metadata, ${feeCalculationColumn},
               settlement_account_id, member_account_id, ${organizationAccountColumn},
               provider_reference, provider_uuid, provider_fee_minor, provider_fee_confirmed,
               created_by
