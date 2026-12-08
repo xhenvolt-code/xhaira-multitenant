@@ -45,10 +45,15 @@ export async function GET(request, { params }) {
       const profile = await readProfile(permission.auth.organizationId, id);
       if (!profile || !canAccessProfile(profile, permission)) return NextResponse.json({ success: false, error: 'Beneficiary not found' }, { status: 404, ...NO_STORE });
       const sensitivePermission = await requirePermission(request, 'beneficiaries.sensitive_view');
+      const mediaPermission = await requirePermission(request, 'beneficiaries.media_manage');
       if (sensitivePermission instanceof NextResponse) {
         delete profile.notes;
         delete profile.custom_fields;
       }
+      const canViewPhoto = !(sensitivePermission instanceof NextResponse) || !(mediaPermission instanceof NextResponse);
+      const hasPhoto = Boolean(profile.photo_public_id);
+      for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete profile[key];
+      profile.photo_url = canViewPhoto && hasPhoto ? `/api/community/beneficiaries/${id}/photo` : null;
       await query(
         `INSERT INTO public.community_audit_events (organization_id, actor_user_id, action, entity_type, entity_id)
          VALUES ($1, $2, 'beneficiary.profile_view', 'beneficiary', $3)`,
@@ -65,7 +70,24 @@ export async function GET(request, { params }) {
           WHERE organization_id = $1 AND is_active = TRUE ORDER BY name`,
         [permission.auth.organizationId]
       );
-      return NextResponse.json({ success: true, data: profile, history: history.rows, availableCategories: availableCategories.rows }, NO_STORE);
+      const relatives = canViewPhoto ? await query(
+        `SELECT id, relative_name, relationship, phone, is_guardian,
+                photo_consent_status, (photo_public_id IS NOT NULL) AS has_photo
+           FROM public.community_beneficiary_relatives
+          WHERE organization_id = $1 AND beneficiary_id = $2 AND is_active = TRUE
+          ORDER BY is_guardian DESC, created_at`,
+        [permission.auth.organizationId, id]
+      ) : { rows: [] };
+      relatives.rows.forEach((relative) => { relative.photo_url = relative.has_photo ? `/api/community/beneficiaries/${id}/relatives/${relative.id}/photo` : null; });
+      const household = await query(
+        `SELECT h.id, h.household_number, h.household_name, hm.relationship_to_head, hm.is_head
+           FROM public.community_household_members hm
+           JOIN public.community_households h ON h.organization_id = hm.organization_id AND h.id = hm.household_id
+          WHERE hm.organization_id = $1 AND hm.beneficiary_id = $2 AND hm.left_at IS NULL
+          ORDER BY hm.joined_at DESC LIMIT 1`,
+        [permission.auth.organizationId, id]
+      ).catch(() => ({ rows: [] }));
+      return NextResponse.json({ success: true, data: profile, relatives: relatives.rows, household: household.rows[0] || null, history: history.rows, availableCategories: availableCategories.rows }, NO_STORE);
     });
   } catch (error) {
     console.error('[Community beneficiary] GET error:', error.message);
@@ -107,6 +129,11 @@ export async function PATCH(request, { params }) {
       }
       const status = body.status === undefined ? existing.status : String(body.status);
       if (!ALLOWED_STATUSES.has(status)) return NextResponse.json({ success: false, error: 'Choose a valid beneficiary status' }, { status: 400 });
+      const educationStatus = body.education_status === undefined ? existing.education_status : String(body.education_status);
+      const schoolName = body.school_name === undefined ? existing.school_name : (String(body.school_name || '').trim() || null);
+      const schoolClass = body.school_class === undefined ? existing.school_class : (String(body.school_class || '').trim() || null);
+      if (!['enrolled', 'not_enrolled', 'unknown', 'not_applicable'].includes(educationStatus)) return NextResponse.json({ success: false, error: 'Choose a valid education status' }, { status: 400 });
+      if (educationStatus === 'enrolled' && !schoolName) return NextResponse.json({ success: false, error: 'School name is required when the beneficiary is enrolled' }, { status: 400 });
       const customFields = body.custom_fields === undefined ? existing.custom_fields : body.custom_fields;
       if (!customFields || typeof customFields !== 'object' || Array.isArray(customFields) || JSON.stringify(customFields).length > 20000) {
         return NextResponse.json({ success: false, error: 'Additional details must be a small JSON object' }, { status: 400 });
@@ -145,8 +172,9 @@ export async function PATCH(request, { params }) {
            alternative_phone = $11, email = $12, guardian_name = $13,
            guardian_relationship = $14, guardian_phone = $15, country = $16,
            district = $17, sub_county = $18, parish = $19, village = $20,
-           location_description = $21, photo_url = $22, status = $23, registration_date = $24::date,
-           notes = $25, custom_fields = $26::jsonb, updated_by = $27, updated_at = NOW()
+           location_description = $21, education_status = $22, school_name = $23, school_class = $24,
+           status = $25, registration_date = $26::date, notes = $27, custom_fields = $28::jsonb,
+           updated_by = $29, updated_at = NOW()
          WHERE organization_id = $1 AND id = $2 AND archived_at IS NULL
          RETURNING id, beneficiary_number, first_name, middle_name, last_name, status, updated_at`,
         [permission.auth.organizationId, id, firstName,
@@ -167,7 +195,7 @@ export async function PATCH(request, { params }) {
           body.parish === undefined ? existing.parish : (String(body.parish).trim() || null),
           body.village === undefined ? existing.village : (String(body.village).trim() || null),
           body.location_description === undefined ? existing.location_description : (String(body.location_description).trim() || null),
-          body.photo_url === undefined ? existing.photo_url : (String(body.photo_url).trim() || null),
+          educationStatus, educationStatus === 'enrolled' ? schoolName : null, educationStatus === 'enrolled' ? schoolClass : null,
           status, registrationDate,
           body.notes === undefined ? existing.notes : (String(body.notes).trim() || null),
           JSON.stringify(customFields), permission.auth.userId]
