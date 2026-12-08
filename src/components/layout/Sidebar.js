@@ -68,6 +68,7 @@ export default function Sidebar() {
     Growth: false,
     Investments: false,
     Finance: true,
+    'Community & Development': true,
     Products: false,
     Operations: false,
     Admin: false,
@@ -121,9 +122,9 @@ export default function Sidebar() {
           if (!sub.permission) return true;
           return hasPermission(sub.permission);
         });
-        // Only show parent if at least one sub-item is visible
-        if (filteredSubmenu.length === 0 && item.module) return acc;
-        acc.push({ ...item, submenu: filteredSubmenu.length > 0 ? filteredSubmenu : item.submenu });
+        // Only show a section when the user can access at least one destination.
+        if (filteredSubmenu.length === 0) return acc;
+        acc.push({ ...item, submenu: filteredSubmenu });
       } else {
         acc.push(item);
       }

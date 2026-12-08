@@ -1,0 +1,76 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, Search, RefreshCw, Users, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
+import { fetchWithAuth } from '@/lib/fetch-client';
+
+const statusLabel = (status) => String(status || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+export default function BeneficiariesPage() {
+  const [data, setData] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (page = 1) => {
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ page: String(page), limit: '25' });
+      if (search.trim()) params.set('search', search.trim());
+      if (status) params.set('status', status);
+      if (categoryId) params.set('categoryId', categoryId);
+      const response = await fetchWithAuth(`/api/community/beneficiaries?${params}`, { cache: 'no-store' });
+      const result = await response.json();
+      if (!response._ok || !result.success) throw new Error(result.error || 'Could not load beneficiaries');
+      setData(result.data || []);
+      setCategories(result.categories || []);
+      setPagination(result.pagination || { page: 1, total: 0, totalPages: 1 });
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, status, categoryId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => load(1), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  return (
+    <main className="mx-auto max-w-7xl p-4 sm:p-6 space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div><p className="text-sm font-medium text-primary">Community &amp; Development</p><h1 className="mt-1 text-2xl font-bold text-foreground">Beneficiaries</h1><p className="mt-1 text-sm text-muted-foreground">{pagination.total} profiles in this organization</p></div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => load(pagination.page)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-60"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+          <Link href="/app/community/beneficiaries/new" className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"><Plus size={16} /> Register beneficiary</Link>
+        </div>
+      </header>
+
+      <section className="flex flex-wrap gap-3 rounded-xl border border-border bg-card p-4">
+        <label className="relative min-w-56 flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><span className="sr-only">Search beneficiaries</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, beneficiary number, phone or location" className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" /></label>
+        <label><span className="sr-only">Filter by status</span><select value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"><option value="">All statuses</option>{['draft', 'pending_verification', 'active', 'under_assessment', 'receiving_support', 'temporarily_inactive', 'referred', 'exited', 'deceased'].map((item) => <option key={item} value={item}>{statusLabel(item)}</option>)}</select></label>
+        <label><span className="sr-only">Filter by category</span><select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className="rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"><option value="">All categories</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      </section>
+
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      <section className="overflow-hidden rounded-xl border border-border bg-card">
+        {loading ? <div className="p-12 text-center text-sm text-muted-foreground">Loading beneficiary profiles…</div> : error ? <div className="p-12 text-center text-sm text-muted-foreground">Beneficiaries could not be loaded.</div> : data.length === 0 ? (
+          <div className="p-12 text-center"><Users size={32} className="mx-auto text-muted-foreground" /><h2 className="mt-3 font-semibold text-foreground">No beneficiaries found</h2><p className="mt-1 text-sm text-muted-foreground">Register a person your organization supports to start their profile.</p><Link href="/app/community/beneficiaries/new" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"><Plus size={16} /> Register beneficiary</Link></div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto md:block"><table className="w-full text-left text-sm"><thead className="bg-muted/60 text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Beneficiary</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Registered</th><th className="px-4 py-3"><span className="sr-only">Open profile</span></th></tr></thead><tbody className="divide-y divide-border">{data.map((person) => <tr key={person.id} className="hover:bg-muted/30"><td className="px-4 py-3"><Link href={`/app/community/beneficiaries/${person.id}`} className="font-medium text-foreground hover:text-primary">{[person.first_name, person.middle_name, person.last_name].filter(Boolean).join(' ')}</Link><div className="mt-0.5 text-xs text-muted-foreground">{person.beneficiary_number}{person.phone ? ` · ${person.phone}` : ''}</div></td><td className="px-4 py-3"><div className="flex flex-wrap gap-1">{(person.categories || []).map((category) => <span key={category.id} className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{category.name}</span>)}</div></td><td className="px-4 py-3 text-muted-foreground">{[person.village, person.district].filter(Boolean).join(', ') || '—'}</td><td className="px-4 py-3"><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">{statusLabel(person.status)}</span></td><td className="px-4 py-3 text-muted-foreground">{person.registration_date ? new Date(person.registration_date).toLocaleDateString() : '—'}</td><td className="px-4 py-3"><Link href={`/app/community/beneficiaries/${person.id}`} className="font-medium text-primary">Open</Link></td></tr>)}</tbody></table></div>
+            <div className="divide-y divide-border md:hidden">{data.map((person) => <Link key={person.id} href={`/app/community/beneficiaries/${person.id}`} className="block p-4 hover:bg-muted/30"><div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold text-foreground">{[person.first_name, person.middle_name, person.last_name].filter(Boolean).join(' ')}</h2><p className="mt-1 text-xs text-muted-foreground">{person.beneficiary_number}{person.phone ? ` · ${person.phone}` : ''}</p></div><span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">{statusLabel(person.status)}</span></div><div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{(person.categories || []).map((category) => <span key={category.id} className="rounded-full bg-muted px-2 py-1">{category.name}</span>)}{(person.village || person.district) && <span className="inline-flex items-center gap-1"><MapPin size={13} />{[person.village, person.district].filter(Boolean).join(', ')}</span>}</div></Link>)}</div>
+            <footer className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground"><span>Page {pagination.page} of {Math.max(1, pagination.totalPages)}</span><div className="flex gap-2"><button type="button" disabled={pagination.page <= 1 || loading} onClick={() => load(pagination.page - 1)} className="rounded-lg border border-border p-2 disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={16} /></button><button type="button" disabled={pagination.page >= pagination.totalPages || loading} onClick={() => load(pagination.page + 1)} className="rounded-lg border border-border p-2 disabled:opacity-40" aria-label="Next page"><ChevronRight size={16} /></button></div></footer>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
