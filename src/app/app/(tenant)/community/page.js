@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowRight, HeartHandshake, MapPin, Users, UserPlus, RefreshCw } from 'lucide-react';
+import { ArrowRight, HeartHandshake, MapPin, Users, UserPlus, RefreshCw, Home } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 
 export default function CommunityOverviewPage() {
-  const [summary, setSummary] = useState({ total: 0, active: 0, categories: 0 });
+  const [summary, setSummary] = useState({ total: 0, active: 0, categories: 0, households: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -14,10 +14,14 @@ export default function CommunityOverviewPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetchWithAuth('/api/community/beneficiaries?limit=1', { cache: 'no-store' });
-      const result = await response.json();
-      if (!response._ok || !result.success) throw new Error(result.error || 'Could not load community overview');
-      setSummary({ total: Number(result.pagination?.total || 0), active: Number(result.statusCounts?.active || 0), categories: result.categories?.length || 0 });
+      const [beneficiariesResponse, householdsResponse] = await Promise.all([
+        fetchWithAuth('/api/community/beneficiaries?limit=1', { cache: 'no-store' }),
+        fetchWithAuth('/api/community/households?limit=1', { cache: 'no-store' }),
+      ]);
+      const [result, householdResult] = await Promise.all([beneficiariesResponse.json(), householdsResponse.json()]);
+      if (!beneficiariesResponse._ok || !result.success) throw new Error(result.error || 'Could not load community overview');
+      if (!householdsResponse._ok || !householdResult.success) throw new Error(householdResult.error || 'Could not load household overview');
+      setSummary({ total: Number(result.pagination?.total || 0), active: Number(result.statusCounts?.active || 0), categories: result.categories?.length || 0, households: Number(householdResult.pagination?.total || 0) });
     } catch (loadError) {
       setError(loadError.message);
     } finally {
@@ -42,10 +46,11 @@ export default function CommunityOverviewPage() {
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Community summary">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Community summary">
         {[
           { label: 'Registered beneficiaries', value: summary.total, icon: Users, color: 'text-blue-600 bg-blue-50' },
           { label: 'Active beneficiaries', value: summary.active, icon: HeartHandshake, color: 'text-emerald-600 bg-emerald-50' },
+          { label: 'Households', value: summary.households, icon: Home, color: 'text-amber-600 bg-amber-50' },
           { label: 'Available categories', value: summary.categories, icon: MapPin, color: 'text-violet-600 bg-violet-50' },
         ].map((card) => (
           <div key={card.label} className="rounded-xl border border-border bg-card p-5 shadow-sm">
