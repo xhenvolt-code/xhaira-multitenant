@@ -87,7 +87,26 @@ export async function GET(request, { params }) {
           ORDER BY hm.joined_at DESC LIMIT 1`,
         [permission.auth.organizationId, id]
       ).catch(() => ({ rows: [] }));
-      return NextResponse.json({ success: true, data: profile, relatives: relatives.rows, household: household.rows[0] || null, history: history.rows, availableCategories: availableCategories.rows }, NO_STORE);
+      const programmeEnrolments = await query(
+        `SELECT e.id, e.enrolled_on, e.approval_status, e.participation_status, e.exited_on, e.exit_reason,
+                e.eligibility_assessment, e.notes, g.id AS programme_id, g.name AS programme_name, g.programme_code
+           FROM public.community_programme_enrolments e
+           JOIN public.community_programmes g ON g.organization_id=e.organization_id AND g.id=e.programme_id
+          WHERE e.organization_id=$1 AND e.beneficiary_id=$2
+          ORDER BY e.enrolled_on DESC`,
+        [permission.auth.organizationId, id]
+      ).catch(() => ({ rows: [] }));
+      const projectParticipation = await query(
+        `SELECT pb.id,pb.linked_on,pb.participation_status,pb.exited_on,pb.exit_reason,pb.notes,
+                x.id AS project_id,x.name AS project_name,x.project_reference,g.name AS programme_name
+           FROM public.community_project_beneficiaries pb
+           JOIN public.community_projects x ON x.organization_id=pb.organization_id AND x.id=pb.project_id
+           LEFT JOIN public.community_programmes g ON g.organization_id=x.organization_id AND g.id=x.programme_id
+          WHERE pb.organization_id=$1 AND pb.beneficiary_id=$2
+          ORDER BY pb.linked_on DESC`,
+        [permission.auth.organizationId, id]
+      ).catch(() => ({ rows: [] }));
+      return NextResponse.json({ success: true, data: profile, relatives: relatives.rows, household: household.rows[0] || null, programmeEnrolments: programmeEnrolments.rows, projectParticipation: projectParticipation.rows, history: history.rows, availableCategories: availableCategories.rows }, NO_STORE);
     });
   } catch (error) {
     console.error('[Community beneficiary] GET error:', error.message);
