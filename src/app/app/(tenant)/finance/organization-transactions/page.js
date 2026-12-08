@@ -57,6 +57,13 @@ export default function OrganizationTransactionsPage() {
   useEffect(() => { load(); }, [load]);
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
+  const selectAction = (action) => setForm(current => ({
+    ...current,
+    action,
+    payment_method: 'cash',
+    paid_by: '',
+    withdrawn_to: '',
+  }));
 
   useEffect(() => {
     if (phoneVerification.status !== 'verified' || !phoneVerification.fullName) return;
@@ -188,7 +195,7 @@ export default function OrganizationTransactionsPage() {
         {showForm && <form onSubmit={submit} className="space-y-4 rounded-xl border border-border bg-card p-5">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Transaction type">
           {['deposit', 'withdrawal'].map(action => (
-            <button key={action} type="button" onClick={() => { update('action', action); update('payment_method', 'cash'); update('paid_by', ''); update('withdrawn_to', ''); }}
+            <button key={action} type="button" onClick={() => selectAction(action)}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium ${form.action === action ? 'bg-blue-600 text-white' : 'border border-border text-foreground hover:bg-muted'}`}>
               {action === 'deposit' ? <ArrowDownToLine className="h-4 w-4" /> : <ArrowUpFromLine className="h-4 w-4" />}
               {action === 'deposit' ? 'Deposit' : 'Withdrawal'}

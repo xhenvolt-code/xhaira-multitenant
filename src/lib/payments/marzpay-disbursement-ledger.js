@@ -46,6 +46,9 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
       const amount = Number(intent.amount_minor);
       if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Requested withdrawal amount is invalid');
       const organizationTransaction = Boolean(intent.organization_account_id);
+      if (organizationTransaction && intent.metadata?.transaction_type !== 'withdrawal') {
+        throw new Error('Organization disbursement intent is not marked as a withdrawal');
+      }
       if (organizationTransaction && intent.organization_account_id !== intent.settlement_account_id) {
         throw new Error('Organization MarzPay withdrawal account no longer matches the configured settlement account');
       }

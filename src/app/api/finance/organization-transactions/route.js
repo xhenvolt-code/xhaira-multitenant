@@ -102,7 +102,12 @@ export async function POST(request) {
   try { body = await request.json(); }
   catch { return NextResponse.json({ success: false, error: 'A valid JSON body is required' }, { status: 400 }); }
 
-  const { action, account_id: accountId, amount, reason, payment_method: paymentMethod, transaction_date: transactionDate } = body || {};
+  const action = typeof body?.action === 'string' ? body.action.trim().toLowerCase() : '';
+  const accountId = body?.account_id;
+  const amount = body?.amount;
+  const reason = body?.reason;
+  const paymentMethod = body?.payment_method === 'marzpay' ? 'mobile_money' : body?.payment_method;
+  const transactionDate = body?.transaction_date;
   if (!['deposit', 'withdrawal'].includes(action)) {
     return NextResponse.json({ success: false, error: 'action must be deposit or withdrawal' }, { status: 400 });
   }
@@ -195,6 +200,26 @@ export async function POST(request) {
           });
         if (!started.ok) {
           return NextResponse.json({ success: false, error: started.error, id: started.id, status: started.state }, { status: started.status });
+        }
+        const expectedDirection = action === 'deposit' ? 'collection' : 'disbursement';
+        const persistedIntent = started.id
+          ? await query(
+            `SELECT direction, metadata->>'transaction_type' AS transaction_type,
+                    organization_account_id
+               FROM public.payment_intents
+              WHERE id = $1 AND organization_id = $2`,
+            [started.id, organizationId]
+          )
+          : { rows: [] };
+        const intent = persistedIntent.rows[0];
+        const transactionTypeMatches = intent?.transaction_type === action ||
+          (action === 'deposit' && !intent?.transaction_type);
+        if (!intent || intent.direction !== expectedDirection ||
+            !transactionTypeMatches || intent.organization_account_id !== targetAccountId) {
+          console.error('[Organization transactions] MarzPay action/intent mismatch', {
+            action, intentDirection: intent?.direction, intentType: intent?.transaction_type,
+          });
+          return NextResponse.json({ success: false, error: 'MarzPay created a transaction with the wrong direction. No completion will be reported; contact support before retrying.' }, { status: 500 });
         }
         return NextResponse.json({
           success: true,

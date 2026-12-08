@@ -117,7 +117,9 @@ export async function createMobileMoneyCollection({ amountUgx, phone, memberAcco
       organizationCollection ? organizationAccountId : null,
       `${normalizedPhone.slice(0, 6)}***${normalizedPhone.slice(-3)}`,
       JSON.stringify({ reason: reason.trim(), depositor_name: String(depositorName || '').trim().slice(0, 255) || null,
-        receiver_name: destinationName.trim(), ...(organizationCollection ? { transaction_scope: 'organization', account_id: organizationAccountId } : {}) }), userId]
+        receiver_name: destinationName.trim(), ...(organizationCollection ? {
+          transaction_scope: 'organization', transaction_type: 'deposit', account_id: organizationAccountId,
+        } : {}) }), userId]
   );
   if (!inserted.rows[0]) {
     const duplicate = await getPool().query('SELECT id, direction, status, amount_minor, settlement_account_id, member_account_id, organization_account_id FROM payment_intents WHERE organization_id = public.current_organization_id() AND idempotency_key = $1 LIMIT 1', [idempotencyKey]);
@@ -176,11 +178,14 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
     );
   }
   const initial = await pool.query(
-    'SELECT id, status, provider_uuid, amount_minor, created_at, organization_id FROM payment_intents WHERE id = $1 LIMIT 1',
+    'SELECT id, direction, status, provider_uuid, amount_minor, created_at, organization_id FROM payment_intents WHERE id = $1 LIMIT 1',
     [intentId]
   );
   const row = initial.rows[0];
   if (!row) return { status: 'failed', settled: false, error: 'Payment intent not found' };
+  if (row.direction !== 'collection') {
+    return { status: row.status, settled: false, error: 'A disbursement cannot be settled as a collection' };
+  }
   if (row.status === 'settled' || row.status === 'failed' || row.status === 'expired') {
     return { status: row.status, settled: row.status === 'settled', error: null };
   }
@@ -238,6 +243,10 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
     if (!current || current.status === 'settled') {
       await client.query('ROLLBACK');
       return { status: current?.status || 'failed', settled: current?.status === 'settled', error: null };
+    }
+    if (current.direction !== 'collection') {
+      await client.query('ROLLBACK');
+      return { status: current.status, settled: false, error: 'A disbursement cannot be settled as a collection' };
     }
     if (!OPEN_STATUSES.includes(current.status)) {
       await client.query('ROLLBACK');
