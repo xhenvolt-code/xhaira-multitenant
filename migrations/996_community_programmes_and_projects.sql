@@ -206,8 +206,35 @@ ALTER TABLE public.community_documents ADD CONSTRAINT community_documents_one_co
   (context_type='project' AND beneficiary_id IS NULL AND relative_id IS NULL AND household_id IS NULL AND programme_id IS NULL AND project_id IS NOT NULL)
 );
 ALTER TABLE public.community_documents ADD CONSTRAINT community_documents_context_type_check CHECK (context_type IN ('beneficiary','relative','household','programme','project'));
-ALTER TABLE public.community_documents ADD CONSTRAINT community_documents_programme_same_org_fkey FOREIGN KEY (organization_id,programme_id) REFERENCES public.community_programmes(organization_id,id) ON DELETE RESTRICT;
-ALTER TABLE public.community_documents ADD CONSTRAINT community_documents_project_same_org_fkey FOREIGN KEY (organization_id,project_id) REFERENCES public.community_projects(organization_id,id) ON DELETE RESTRICT;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'public.community_documents'::regclass
+       AND conname = 'community_documents_programme_same_org_fkey'
+  ) THEN
+    ALTER TABLE public.community_documents
+      ADD CONSTRAINT community_documents_programme_same_org_fkey
+      FOREIGN KEY (organization_id, programme_id)
+      REFERENCES public.community_programmes(organization_id, id)
+      ON DELETE RESTRICT;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_constraint
+     WHERE conrelid = 'public.community_documents'::regclass
+       AND conname = 'community_documents_project_same_org_fkey'
+  ) THEN
+    ALTER TABLE public.community_documents
+      ADD CONSTRAINT community_documents_project_same_org_fkey
+      FOREIGN KEY (organization_id, project_id)
+      REFERENCES public.community_projects(organization_id, id)
+      ON DELETE RESTRICT;
+  END IF;
+END;
+$$;
 CREATE INDEX IF NOT EXISTS idx_community_documents_programme ON public.community_documents(organization_id,programme_id,uploaded_at DESC) WHERE archived_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_community_documents_project ON public.community_documents(organization_id,project_id,uploaded_at DESC) WHERE archived_at IS NULL;
 
