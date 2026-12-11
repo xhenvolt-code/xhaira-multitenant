@@ -98,7 +98,7 @@ export default function CommunityProgrammesPage() {
     finally { setSaving(false); }
   }
 
-  function printProgrammes() {
+  async function printProgrammes() {
     if (!programmes.length) return;
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -106,6 +106,29 @@ export default function CommunityProgrammesPage() {
       return;
     }
     printWindow.opener = null;
+    let brandingResult;
+    try {
+      brandingResult = await fetchWithAuth('/api/organization/branding', { cache: 'no-store' });
+    } catch (brandingError) {
+      printWindow.close();
+      setError(brandingError.message || 'Could not load organization branding for printing.');
+      return;
+    }
+    if (!brandingResult._ok || !brandingResult.success || !brandingResult.data) {
+      printWindow.close();
+      setError(brandingResult.error || 'Could not load organization branding for printing.');
+      return;
+    }
+    const organization = brandingResult.data;
+    const candidateLogo = String(organization.logo_url || '').trim();
+    const logoUrl = /^https?:\/\//i.test(candidateLogo) || /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(candidateLogo) ? candidateLogo : '';
+    const organizationDetails = [
+      organization.organization_code && `Organization code: ${organization.organization_code}`,
+      organization.address && `Address: ${organization.address}`,
+      organization.contact_phones && `Telephone: ${organization.contact_phones}`,
+      organization.contact_email && `Email: ${organization.contact_email}`,
+      organization.website && `Website: ${organization.website}`,
+    ].filter(Boolean).map((detail) => `<span>${escapeHtml(detail)}</span>`).join('');
     const columns = [
       ['Programme code', (item) => item.programme_code],
       ['Programme', (item) => item.name],
@@ -128,10 +151,10 @@ export default function CommunityProgrammesPage() {
     const generated = new Date().toLocaleString();
     printWindow.document.open();
     printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Programme Register</title><style>
-      body{font:10px Arial,sans-serif;color:#111;padding:20px}h1{font-size:20px;margin:0 0 5px}p{margin:0 0 14px;color:#555}
+      body{font:10px Arial,sans-serif;color:#111;padding:20px}header{text-align:center;border-bottom:2px solid #334155;padding:0 0 12px;margin-bottom:14px}.brand-logo{max-width:110px;max-height:65px;object-fit:contain;margin-bottom:6px}header h1{font-size:20px;margin:0 0 5px}header div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;color:#555}h2{font-size:15px;margin:0 0 5px}p{margin:5px 0 14px;color:#555}
       table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:5px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#eee}
       @page{size:landscape;margin:10mm}thead{display:table-header-group}tr{break-inside:avoid}button{margin-bottom:12px;padding:8px 12px}@media print{button{display:none}}
-      </style></head><body><button onclick="window.print()">Print / Save as PDF</button><h1>Community Programme Register</h1><p>${programmes.length} programmes · Generated ${escapeHtml(generated)}</p><table><thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table></body></html>`);
+      </style></head><body><button onclick="window.print()">Print / Save as PDF</button><header>${logoUrl ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">` : ''}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1><div>${organizationDetails}</div></header><h2>Community Programme Register</h2><p>${programmes.length} programmes · Generated ${escapeHtml(generated)}</p><table><thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table></body></html>`);
     printWindow.document.close();
   }
 

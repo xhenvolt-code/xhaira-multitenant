@@ -76,7 +76,7 @@ export default function ProgrammeDetailsPage() {
     else { setMessage('Programme participation updated.'); await load(); }
   }
 
-  function printProgramme() {
+  async function printProgramme() {
     if (!programme) return;
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -84,6 +84,29 @@ export default function ProgrammeDetailsPage() {
       return;
     }
     printWindow.opener = null;
+    let brandingResult;
+    try {
+      brandingResult = await fetchWithAuth('/api/organization/branding', { cache: 'no-store' });
+    } catch (brandingError) {
+      printWindow.close();
+      setError(brandingError.message || 'Could not load organization branding for printing.');
+      return;
+    }
+    if (!brandingResult._ok || !brandingResult.success || !brandingResult.data) {
+      printWindow.close();
+      setError(brandingResult.error || 'Could not load organization branding for printing.');
+      return;
+    }
+    const organization = brandingResult.data;
+    const candidateLogo = String(organization.logo_url || '').trim();
+    const logoUrl = /^https?:\/\//i.test(candidateLogo) || /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(candidateLogo) ? candidateLogo : '';
+    const organizationDetails = [
+      organization.organization_code && `Organization code: ${organization.organization_code}`,
+      organization.address && `Address: ${organization.address}`,
+      organization.contact_phones && `Telephone: ${organization.contact_phones}`,
+      organization.contact_email && `Email: ${organization.contact_email}`,
+      organization.website && `Website: ${organization.website}`,
+    ].filter(Boolean).map((detail) => `<span>${escapeHtml(detail)}</span>`).join('');
     const fields = [
       ['Programme code', programme.programme_code], ['Status', label(programme.status)],
       ['Description', programme.description], ['Objectives', programme.objectives],
@@ -101,10 +124,10 @@ export default function ProgrammeDetailsPage() {
     const generated = new Date().toLocaleString();
     printWindow.document.open();
     printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(programme.name)} · Programme</title><style>
-      body{font:12px Arial,sans-serif;color:#111;padding:24px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:22px 0 8px}p{margin:0 0 16px;color:#555}
+      body{font:12px Arial,sans-serif;color:#111;padding:24px}header{text-align:center;border-bottom:2px solid #334155;padding:0 0 14px;margin-bottom:14px}.brand-logo{max-width:130px;max-height:75px;object-fit:contain;margin-bottom:8px}header h1{font-size:20px;margin:0 0 5px}header div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;color:#555;font-size:11px}h1{font-size:22px;margin:0 0 5px}h2{font-size:16px;margin:22px 0 8px}p{margin:0 0 16px;color:#555}
       table{border-collapse:collapse;width:100%;margin:8px 0 18px}th,td{border:1px solid #999;padding:7px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#eee}table.details th{width:190px}
       @page{size:landscape;margin:14mm}thead{display:table-header-group}tr{break-inside:avoid}button{margin-bottom:12px;padding:8px 12px}@media print{button{display:none}}
-      </style></head><body><button onclick="window.print()">Print / Save as PDF</button><h1>${escapeHtml(programme.name)}</h1><p>Programme ${escapeHtml(programme.programme_code)} · Generated ${escapeHtml(generated)}</p><table class="details"><tbody>${fieldRows}</tbody></table><h2>Programme beneficiaries (${enrolments.length})</h2><table><thead><tr><th>Beneficiary</th><th>Number</th><th>Enrolled</th><th>Approval</th><th>Participation</th><th>Eligibility assessment</th><th>Exit reason</th></tr></thead><tbody>${enrolmentRows || '<tr><td colspan="7">No beneficiary enrolments recorded.</td></tr>'}</tbody></table></body></html>`);
+      </style></head><body><button onclick="window.print()">Print / Save as PDF</button><header>${logoUrl ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">` : ''}<h1>${escapeHtml(organization.organization_name || 'Organization')}</h1><div>${organizationDetails}</div></header><h1>${escapeHtml(programme.name)}</h1><p>Programme ${escapeHtml(programme.programme_code)} · Generated ${escapeHtml(generated)}</p><table class="details"><tbody>${fieldRows}</tbody></table><h2>Programme beneficiaries (${enrolments.length})</h2><table><thead><tr><th>Beneficiary</th><th>Number</th><th>Enrolled</th><th>Approval</th><th>Participation</th><th>Eligibility assessment</th><th>Exit reason</th></tr></thead><tbody>${enrolmentRows || '<tr><td colspan="7">No beneficiary enrolments recorded.</td></tr>'}</tbody></table></body></html>`);
     printWindow.document.close();
   }
 
