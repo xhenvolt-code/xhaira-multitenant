@@ -16,6 +16,9 @@ export async function GET(request) {
     if (permission instanceof NextResponse && permission.status === 403) {
       permission = await requirePermission(request, 'community_settings.manage');
     }
+    if (permission instanceof NextResponse && permission.status === 403) {
+      permission = await requirePermission(request, 'community_programmes.view');
+    }
     if (permission instanceof NextResponse) return permission;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
       await query(
