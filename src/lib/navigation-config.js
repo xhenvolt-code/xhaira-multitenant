@@ -186,7 +186,7 @@ export const menuItems = [
       { label: 'Projects', href: '/app/community/projects', description: 'Programme projects and participation', permission: 'beneficiaries.view' },
       { label: 'Activities & Interventions', href: '/app/community/activities', description: 'Visits, outreach and support activities', permission: 'community_activities.view' },
       { label: 'Assistance & Distribution', href: '/app/community/assistance', description: 'Approved and delivered assistance', permission: 'community_assistance.view' },
-      { label: 'Case Management', href: '/app/community/cases', description: 'Ongoing beneficiary support cases', permission: 'beneficiaries.view' },
+      { label: 'Case Management', href: '/app/community/cases', description: 'Ongoing beneficiary support cases', permission: 'community_cases.view' },
       { label: 'Community Officers', href: '/app/community/officers', description: 'Officer assignments and workload', permission: 'beneficiaries.view' },
       { label: 'Assessments', href: '/app/community/assessments', description: 'Beneficiary and household assessments', permission: 'beneficiaries.view' },
       { label: 'Referrals', href: '/app/community/referrals', description: 'External and internal referrals', permission: 'beneficiaries.view' },

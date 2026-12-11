@@ -10,6 +10,8 @@ export async function GET(request) {
   if (permission instanceof NextResponse) permission = await requirePermission(request, 'community_programmes.update');
   if (permission instanceof NextResponse) permission = await requirePermission(request, 'community_projects.create');
   if (permission instanceof NextResponse) permission = await requirePermission(request, 'community_projects.update');
+  if (permission instanceof NextResponse) permission = await requirePermission(request, 'community_cases.create');
+  if (permission instanceof NextResponse) permission = await requirePermission(request, 'community_cases.update');
   if (permission instanceof NextResponse) return permission;
 
   return runWithOrganizationContext(permission.auth.organizationId, async () => {
