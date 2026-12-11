@@ -10,25 +10,11 @@ const ALLOWED_STATUSES = new Set([
   'draft', 'pending_verification', 'active', 'under_assessment', 'receiving_support',
   'temporarily_inactive', 'referred', 'exited', 'deceased', 'archived',
 ]);
-const DEFAULT_CATEGORIES = [
-  'Children', 'Orphans', 'Vulnerable children', 'Needy individuals', 'Elderly people',
-  'Widows', 'Single parents', 'People with disabilities', 'Unemployed youth',
-  'Vulnerable women', 'Vulnerable households', 'Farmers', 'Refugees or displaced persons', 'Other',
-];
 const isValidIsoDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
-
-async function ensureDefaultCategories(organizationId) {
-  await query(
-    `INSERT INTO public.community_beneficiary_categories (organization_id, name)
-     SELECT $1, category_name FROM unnest($2::text[]) category_name
-     ON CONFLICT (organization_id, name) DO NOTHING`,
-    [organizationId, DEFAULT_CATEGORIES]
-  );
-}
 
 export async function GET(request) {
   try {
@@ -36,7 +22,6 @@ export async function GET(request) {
     if (permission instanceof NextResponse) return permission;
     const { auth } = permission;
     return await runWithOrganizationContext(auth.organizationId, async () => {
-      await ensureDefaultCategories(auth.organizationId);
       const { searchParams } = new URL(request.url);
       const search = (searchParams.get('search') || '').trim().slice(0, 120);
       const status = (searchParams.get('status') || '').trim();
@@ -81,6 +66,7 @@ export async function GET(request) {
                 b.preferred_name, b.date_of_birth, b.estimated_age, b.gender, b.phone,
                 b.district, b.sub_county, b.parish, b.village, b.status, b.registration_date,
                 b.education_status, b.school_name, b.school_class,
+                officer.name AS assigned_officer_name,
                 CASE WHEN b.photo_public_id IS NOT NULL THEN TRUE ELSE FALSE END AS has_photo,
                 b.created_at,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) ORDER BY c.name)
@@ -89,6 +75,8 @@ export async function GET(request) {
                               ON c.organization_id = cbl.organization_id AND c.id = cbl.category_id
                            WHERE cbl.organization_id = b.organization_id AND cbl.beneficiary_id = b.id), '[]'::jsonb) AS categories
            FROM public.community_beneficiaries b
+           LEFT JOIN public.users officer
+             ON officer.organization_id = b.organization_id AND officer.id = b.assigned_officer_id
           WHERE ${where}
           ORDER BY b.created_at DESC, b.id
           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

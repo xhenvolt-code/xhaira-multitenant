@@ -4,12 +4,6 @@ import { query } from '@/lib/db.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 const NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
-const DEFAULT_CATEGORIES = [
-  'Children', 'Orphans', 'Vulnerable children', 'Needy individuals', 'Elderly people',
-  'Widows', 'Single parents', 'People with disabilities', 'Unemployed youth',
-  'Vulnerable women', 'Vulnerable households', 'Farmers', 'Refugees or displaced persons', 'Other',
-];
-
 export async function GET(request) {
   try {
     let permission = await requirePermission(request, 'beneficiaries.view');
@@ -21,12 +15,6 @@ export async function GET(request) {
     }
     if (permission instanceof NextResponse) return permission;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
-      await query(
-        `INSERT INTO public.community_beneficiary_categories (organization_id, name)
-         SELECT $1, category_name FROM unnest($2::text[]) category_name
-         ON CONFLICT (organization_id, name) DO NOTHING`,
-        [permission.auth.organizationId, DEFAULT_CATEGORIES]
-      );
       const result = await query(
         `SELECT id, name, description, is_active, created_at
            FROM public.community_beneficiary_categories
