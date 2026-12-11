@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ClipboardList, Coins, Pencil, Plus, RefreshCw, Save, Users, X } from 'lucide-react';
+import { CalendarDays, ClipboardList, Coins, Pencil, Plus, Printer, RefreshCw, Save, Users, X } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 
@@ -15,6 +15,7 @@ const statuses = ['draft', 'planned', 'active', 'paused', 'completed', 'cancelle
 const editableStatuses = statuses.filter((status) => status !== 'archived');
 const pretty = (value) => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const dateValue = (value) => value ? String(value).slice(0, 10) : '';
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
 export default function CommunityProgrammesPage() {
   const { hasPermission } = usePermissions();
@@ -97,13 +98,50 @@ export default function CommunityProgrammesPage() {
     finally { setSaving(false); }
   }
 
+  function printProgrammes() {
+    if (!programmes.length) return;
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      setError('Allow pop-ups to print or save the programme register as PDF.');
+      return;
+    }
+    printWindow.opener = null;
+    const columns = [
+      ['Programme code', (item) => item.programme_code],
+      ['Programme', (item) => item.name],
+      ['Status', (item) => pretty(item.status)],
+      ['Description', (item) => item.description],
+      ['Objectives', (item) => item.objectives],
+      ['Target population', (item) => item.target_population],
+      ['Start date', (item) => item.starts_on ? new Date(item.starts_on).toLocaleDateString() : ''],
+      ['End date', (item) => item.ends_on ? new Date(item.ends_on).toLocaleDateString() : ''],
+      ['Manager', (item) => item.manager_name],
+      ['Budget', (item) => item.budget_amount == null ? '' : `${item.currency} ${Number(item.budget_amount).toLocaleString()}`],
+      ['Funding source', (item) => item.funding_source],
+      ['Coverage', (item) => item.geographical_coverage],
+      ['Target categories', (item) => (item.target_categories || []).map((category) => category.name).join(', ')],
+      ['Participants', (item) => item.current_beneficiaries || 0],
+      ['Expected outcomes', (item) => item.expected_outcomes],
+      ['Actual outcomes', (item) => item.actual_outcomes],
+    ];
+    const tableRows = programmes.map((programme) => `<tr>${columns.map(([, value]) => `<td>${escapeHtml(value(programme))}</td>`).join('')}</tr>`).join('');
+    const generated = new Date().toLocaleString();
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Programme Register</title><style>
+      body{font:10px Arial,sans-serif;color:#111;padding:20px}h1{font-size:20px;margin:0 0 5px}p{margin:0 0 14px;color:#555}
+      table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:5px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#eee}
+      @page{size:landscape;margin:10mm}thead{display:table-header-group}tr{break-inside:avoid}button{margin-bottom:12px;padding:8px 12px}@media print{button{display:none}}
+      </style></head><body><button onclick="window.print()">Print / Save as PDF</button><h1>Community Programme Register</h1><p>${programmes.length} programmes · Generated ${escapeHtml(generated)}</p><table><thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table></body></html>`);
+    printWindow.document.close();
+  }
+
   const inputClass = 'rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground';
 
   return (
     <main className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="text-sm font-medium text-primary">Community &amp; Development</p><h1 className="mt-1 text-2xl font-bold text-foreground">Programmes</h1><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Plan the organization’s work, budgets, target groups, outcomes and beneficiary participation.</p></div>
-        <div className="flex gap-2"><button type="button" onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground"><RefreshCw size={15} className={loading ? 'animate-spin' : ''}/>Refresh</button>{hasPermission('community_programmes.create')&&<button type="button" onClick={startCreate} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"><Plus size={16}/>New programme</button>}</div>
+        <div className="flex gap-2"><button type="button" onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground"><RefreshCw size={15} className={loading ? 'animate-spin' : ''}/>Refresh</button><button type="button" onClick={printProgrammes} disabled={loading || !programmes.length} title="Print or save all programmes as PDF" className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-foreground disabled:opacity-50"><Printer size={15}/>Print / PDF</button>{hasPermission('community_programmes.create')&&<button type="button" onClick={startCreate} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"><Plus size={16}/>New programme</button>}</div>
       </header>
 
       {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
