@@ -150,6 +150,20 @@ export async function GET(request, { params }) {
 
       if (transactionResult.rows[0]) {
         const transaction = transactionResult.rows[0];
+        // A charge posted later as its own fee transaction (e.g. a MarzPay payout charge
+        // added by correction) still belongs on this receipt.
+        if (!(Number(transaction.transaction_charges_minor) > 0) && transaction.transaction_type === 'withdrawal'
+            && transaction.metadata?.transaction_scope === 'organization') {
+          const linkedCharges = await query(
+            `SELECT COALESCE(SUM(principal_minor), 0)::bigint AS amount
+               FROM public.transactions
+              WHERE organization_id = $1 AND transaction_type = 'fee'
+                AND metadata->>'charge_for_transaction_id' = $2::text`,
+            [auth.organizationId, transaction.id]
+          );
+          const linked = Number(linkedCharges.rows[0]?.amount || 0);
+          if (linked > 0) transaction.transaction_charges_minor = linked;
+        }
         const entryResult = await query(
           `SELECT le.entry_type, le.amount, le.currency, le.description,
                   a.name AS account_name, ma.account_number AS member_account, m.full_name AS member_name
