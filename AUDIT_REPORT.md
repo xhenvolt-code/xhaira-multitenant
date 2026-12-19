@@ -339,7 +339,7 @@ Source: **MarzPay Merchant API OpenAPI 3.0.3** spec at `https://wallet.wearemarz
 
 ---
 
-# Proposed design (for approval — nothing implemented)
+# Proposed design (approved by the user on 2026-12-19)
 
 ## Phase 2: granular RBAC with scopes
 
