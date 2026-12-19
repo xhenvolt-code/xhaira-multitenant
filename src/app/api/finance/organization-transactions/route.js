@@ -139,10 +139,17 @@ export async function POST(request) {
   const classification = cleanOptional(body.classification, 100);
   const notes = cleanOptional(body.notes, 2000);
   const reference = cleanOptional(body.external_reference, 255);
+  // Bulk payouts: each recipient is an ordinary payout tagged with its batch and row.
+  const bulkBatchId = typeof body.bulk_batch_id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(body.bulk_batch_id) ? body.bulk_batch_id : null;
+  const bulkIndex = bulkBatchId && Number.isSafeInteger(Number(body.bulk_index)) && Number(body.bulk_index) >= 0 ? Number(body.bulk_index) : null;
+  if (body.bulk_batch_id != null && (!bulkBatchId || bulkIndex == null || action !== 'withdrawal' || paymentMethod !== 'mobile_money')) {
+    return NextResponse.json({ success: false, error: 'Invalid bulk payout details' }, { status: 400 });
+  }
   const requestFingerprint = createHash('sha256').update(JSON.stringify({
     action, accountId, amount: String(amount), reason: reason.trim(), counterpartyName,
     classification, paymentMethod: paymentMethod || 'cash', normalizedDate, reference, notes,
     phone: cleanOptional(body.phone, 32),
+    bulkBatchId, bulkIndex,
   })).digest('hex');
   const allowedPaymentMethods = new Set(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']);
   if (paymentMethod && !allowedPaymentMethods.has(paymentMethod)) {
@@ -185,6 +192,7 @@ export async function POST(request) {
           notes,
           request_fingerprint: requestFingerprint,
           ...(action === 'deposit' ? { paid_by: counterpartyName } : { withdrawn_to: counterpartyName }),
+          ...(bulkBatchId ? { bulk_batch_id: bulkBatchId, bulk_index: bulkIndex } : {}),
         };
         const started = action === 'deposit'
           ? await createMobileMoneyCollection({

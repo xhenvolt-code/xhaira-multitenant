@@ -189,9 +189,14 @@ export default function OrganizationTransactionsPage() {
       </header>
 
       {(canManage || canCreateCollection) && <div className="space-y-4">
+        <div className="flex flex-wrap gap-3">
         <button type="button" onClick={() => { setShowForm(open => !open); setError(''); setNotice(''); }} className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
           {showForm ? 'Close transaction form' : 'Initiate transaction'}
         </button>
+        {canManage && <Link href="/app/finance/organization-transactions/bulk" className="rounded-lg border border-blue-600 px-5 py-2.5 text-sm font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40">
+          Pay multiple people
+        </Link>}
+        </div>
         {showForm && <form onSubmit={submit} className="space-y-4 rounded-xl border border-border bg-card p-5">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Transaction type">
           {['deposit', 'withdrawal'].map(action => (
