@@ -20,8 +20,9 @@ export async function POST(request) {
     let userId = null;
 
     if (sessionId) {
-      // Get session to log the correct user
-      const session = await getSession(sessionId);
+      // Get session to log the correct user. If the database is unreachable we
+      // still clear the cookie below; the server-side row then expires on its own.
+      const session = await getSession(sessionId).catch(() => null);
       if (session) {
         enterOrganizationContext(session.organizationId);
         userId = session.userId;
@@ -77,10 +78,19 @@ export async function POST(request) {
 
     return response;
   } catch (error) {
-    console.error('Logout error:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
+    // Server-side cleanup failed, but the browser must still be logged out.
+    console.error('Logout error:', error?.message);
+    const response = NextResponse.json(
+      { error: 'Logged out locally; server cleanup failed' },
       { status: 500 }
     );
+    response.cookies.set('xhaira_session', '', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 0,
+      path: '/',
+    });
+    return response;
   }
 }

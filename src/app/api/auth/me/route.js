@@ -6,7 +6,9 @@
 
 import { NextResponse } from 'next/server.js';
 import { cookies } from 'next/headers.js';
-import { getSession } from '@/lib/session.js';
+import { getSession, isSessionUnavailable } from '@/lib/session.js';
+import { isDatabaseConnectionError } from '@/lib/db.js';
+import { logEvent } from '@/lib/xhaira-log.js';
 import { logRouteAccess, extractRequestMetadata } from '@/lib/audit.js';
 import { query } from '@/lib/db.js';
 import { getUserPermissions, getUserHierarchyLevel, getUserAuthorityLevel } from '@/lib/permissions.js';
@@ -190,10 +192,17 @@ export async function GET(request) {
       }
     );
   } catch (error) {
-    console.error('Get user error:', error);
+    // 503 = "couldn't check, retry"; the client must not treat it as logged out.
+    if (isSessionUnavailable(error) || isDatabaseConnectionError(error)) {
+      return NextResponse.json(
+        { error: 'Service temporarily unavailable. Please retry.', code: 'SESSION_UNAVAILABLE' },
+        { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '2' } }
+      );
+    }
+    logEvent('error', 'auth.me_failed', { message: error.message });
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

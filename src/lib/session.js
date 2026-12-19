@@ -13,9 +13,32 @@
 import { randomUUID } from 'crypto';
 import { query } from './db.js';
 import { enterOrganizationContext, runWithOrganizationContext } from './organization-context.js';
+import { logEvent, sessionRef } from './xhaira-log.js';
 
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;   // 7 days absolute max
 const INACTIVITY_TIMEOUT_MIN = 60;                        // 60-minute idle timeout
+const ACTIVITY_WRITE_INTERVAL_MS = 60 * 1000;            // bump last_activity at most once a minute
+const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The session could not be checked (database unreachable, timeout, …).
+ * Distinct from "no valid session" (getSession returns null): callers answer
+ * 503 and the UI offers a retry instead of logging the user out.
+ */
+export class SessionUnavailableError extends Error {
+  constructor(cause) {
+    super('Session service temporarily unavailable');
+    this.name = 'SessionUnavailableError';
+    this.code = 'SESSION_UNAVAILABLE';
+    this.status = 503;
+    this.response = { success: false, error: 'Service temporarily unavailable. Please retry.', code: 'SESSION_UNAVAILABLE' };
+    this.cause = cause;
+  }
+}
+
+export function isSessionUnavailable(error) {
+  return error?.code === 'SESSION_UNAVAILABLE';
+}
 
 /**
  * Create a new session for a user.
@@ -55,57 +78,82 @@ export async function createSession(userId, deviceInfo = {}, organizationId) {
  * @returns {Promise<Object|null>}
  */
 export async function getSession(sessionId) {
-  try {
-    const result = await query(
-      'SELECT public.lookup_session_details($1) AS session',
-      [sessionId]
-    );
+  const ref = sessionRef(sessionId);
 
-    const row = result.rows[0]?.session;
-    if (!row) {
-      return null;
-    }
-
-    // Platform suspension invalidates institutional access even if a browser
-    // still holds an otherwise valid organization session cookie.
-    if (row.organizationStatus && row.organizationStatus !== 'active') return null;
-
-    enterOrganizationContext(row.organizationId);
-
-    // Enforce inactivity timeout
-    const idleMinutes = (Date.now() - new Date(row.lastActivity).getTime()) / 60000;
-    const timeoutMin = row.inactivityTimeoutMinutes ?? INACTIVITY_TIMEOUT_MIN;
-    if (idleMinutes > timeoutMin) {
-      // Revoke timed-out session
-      await query(`UPDATE sessions SET is_revoked = true WHERE id = $1`, [sessionId]);
-      return null;
-    }
-
-    // Carry the organization from the validated session into background work.
-    // Async request context can be lost when this promise outlives the caller.
-    runWithOrganizationContext(row.organizationId, () =>
-      updateSessionActivity(sessionId, row.organizationId)
-    ).catch(() => {});
-
-    return {
-      id: row.id,
-      userId: row.userId,
-      organizationId: row.organizationId,
-      organization: row.organization,
-      expiresAt: row.expires_at,
-      deviceName: row.deviceName,
-      ipAddress: row.ipAddress,
-      user: {
-        id: row.user.id,
-        email: row.user.email,
-        role: row.user.role,
-        status: row.user.status,
-      },
-    };
-  } catch (error) {
-    console.error('Error getting session:', error.message);
+  // A malformed cookie is simply not a session (and must not reach the
+  // database, where it would raise an error that looks like an outage).
+  if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) {
+    logEvent('info', 'auth.session_rejected', { reason: 'malformed', sessionRef: ref });
     return null;
   }
+
+  let row;
+  try {
+    const result = await query('SELECT public.lookup_session_details($1) AS session', [sessionId]);
+    row = result.rows[0]?.session;
+  } catch (error) {
+    // Could not CHECK the session. This is not the same as "logged out":
+    // callers must answer 503 / show a retry, never clear the session.
+    logEvent('error', 'auth.session_unavailable', { sessionRef: ref, code: error.code, message: error.message });
+    throw new SessionUnavailableError(error);
+  }
+
+  if (!row) {
+    logEvent('info', 'auth.session_rejected', { reason: 'not_found_expired_or_revoked', sessionRef: ref });
+    return null;
+  }
+
+  // Platform suspension invalidates institutional access even if a browser
+  // still holds an otherwise valid organization session cookie.
+  if (row.organizationStatus && row.organizationStatus !== 'active') {
+    logEvent('info', 'auth.session_rejected', { reason: 'organization_suspended', sessionRef: ref, organizationId: row.organizationId });
+    return null;
+  }
+
+  enterOrganizationContext(row.organizationId);
+
+  // Enforce inactivity timeout
+  const idleMs = Date.now() - new Date(row.lastActivity).getTime();
+  const timeoutMin = row.inactivityTimeoutMinutes ?? INACTIVITY_TIMEOUT_MIN;
+  if (idleMs / 60000 > timeoutMin) {
+    try {
+      await query(`UPDATE sessions SET is_revoked = true WHERE id = $1`, [sessionId]);
+    } catch (error) {
+      logEvent('warn', 'auth.idle_revoke_failed', { sessionRef: ref, code: error.code });
+    }
+    logEvent('info', 'auth.session_rejected', {
+      reason: 'idle_timeout', sessionRef: ref, userId: row.userId, organizationId: row.organizationId,
+      idleMinutes: Math.round(idleMs / 60000), timeoutMinutes: timeoutMin,
+    });
+    return null;
+  }
+
+  // Sliding activity. Previously fire-and-forget: on Vercel the function can
+  // freeze before it runs, so last_activity lagged and ACTIVE users were
+  // idle-revoked. Now awaited, but only when stale, so it costs at most one
+  // write per session per ACTIVITY_WRITE_INTERVAL_MS. Its failure never fails
+  // the request (updateSessionActivity logs and swallows).
+  if (idleMs > ACTIVITY_WRITE_INTERVAL_MS) {
+    await runWithOrganizationContext(row.organizationId, () =>
+      updateSessionActivity(sessionId, row.organizationId)
+    );
+  }
+
+  return {
+    id: row.id,
+    userId: row.userId,
+    organizationId: row.organizationId,
+    organization: row.organization,
+    expiresAt: row.expiresAt ?? row.expires_at,
+    deviceName: row.deviceName,
+    ipAddress: row.ipAddress,
+    user: {
+      id: row.user.id,
+      email: row.user.email,
+      role: row.user.role,
+      status: row.user.status,
+    },
+  };
 }
 
 /**

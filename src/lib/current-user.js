@@ -5,9 +5,10 @@
  */
 
 import { cookies } from 'next/headers.js';
-import { getSession, getSessionFromCookies } from './session.js';
+import { getSession, SessionUnavailableError } from './session.js';
 import { findUserById } from './auth.js';
 import { enterOrganizationContext } from './organization-context.js';
+import { logEvent } from './xhaira-log.js';
 
 /**
  * Get the current authenticated user
@@ -16,49 +17,55 @@ import { enterOrganizationContext } from './organization-context.js';
  */
 export async function getCurrentUser() {
   try {
-    const cookieStore = await cookies();
-    
-    // Get session ID from cookie
-    const sessionId = cookieStore.get('xhaira_session')?.value;
-    
-    if (!sessionId) {
-      return null;
-    }
-
-    // Validate session and get user
-    const session = await getSession(sessionId);
-    
-    if (!session) {
-      return null;
-    }
-
-    enterOrganizationContext(session.organizationId);
-
-    // Fetch full user object from database
-    const user = await findUserById(session.userId);
-    
-    if (!user) {
-      return null;
-    }
-
-    // Return user object without sensitive fields
-    // NOTE: users table has no is_superadmin column — derive from role field
-    return {
-      id: user.id,
-      organizationId: session.organizationId,
-      organization: session.organization,
-      email: user.email,
-      role: user.role,
-      status: user.status,
-      fullName: user.name,
-      isSuperadmin: user.role === 'superadmin',
-      is_superadmin: user.role === 'superadmin',
-      createdAt: user.created_at,
-    };
+    return await getCurrentUserOrUnavailable();
   } catch (error) {
-    console.error('Error getting current user:', error.message);
+    // Kept for existing callers (login/register layouts, a few API routes)
+    // that only need "is someone logged in". Protected layouts use
+    // getCurrentUserOrUnavailable so an outage is not shown as a logout.
+    logEvent('warn', 'auth.current_user_unavailable', { message: error.message });
     return null;
   }
+}
+
+/**
+ * Like getCurrentUser, but throws SessionUnavailableError when the session
+ * could not be CHECKED (database unreachable). Returns null only when there
+ * is genuinely no valid session.
+ */
+export async function getCurrentUserOrUnavailable() {
+  const cookieStore = await cookies();
+  const sessionId = cookieStore.get('xhaira_session')?.value;
+  if (!sessionId) return null;
+
+  const session = await getSession(sessionId); // throws SessionUnavailableError on outage
+  if (!session) return null;
+
+  enterOrganizationContext(session.organizationId);
+
+  let user;
+  try {
+    user = await findUserById(session.userId);
+  } catch (error) {
+    throw new SessionUnavailableError(error);
+  }
+  if (!user) {
+    logEvent('warn', 'auth.session_user_missing', { userId: session.userId, organizationId: session.organizationId });
+    return null;
+  }
+
+  // NOTE: users table has no is_superadmin column — derive from role field
+  return {
+    id: user.id,
+    organizationId: session.organizationId,
+    organization: session.organization,
+    email: user.email,
+    role: user.role,
+    status: user.status,
+    fullName: user.name,
+    isSuperadmin: user.role === 'superadmin',
+    is_superadmin: user.role === 'superadmin',
+    createdAt: user.created_at,
+  };
 }
 
 /**

@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation';
-import { getCurrentUser } from '@/lib/current-user.js';
+import { getCurrentUserOrUnavailable } from '@/lib/current-user.js';
+import { isSessionUnavailable } from '@/lib/session.js';
+import { logEvent } from '@/lib/xhaira-log.js';
+import { XhairaSessionUnavailable } from '@/components/auth/XhairaSessionUnavailable';
 import { RoutePermissionGuard } from '@/components/layout/RoutePermissionGuard';
 
 // This route group is authenticated, so its manifest can safely resolve the
@@ -14,12 +17,19 @@ export const metadata = {
  * Wraps children in RoutePermissionGuard for client-side permission enforcement.
  */
 export default async function AppLayout({ children }) {
-  // Check authentication on server before rendering
-  const user = await getCurrentUser();
-  
-  // If no valid session, redirect to login
+  // Check authentication on server before rendering. An outage while checking
+  // is NOT a logout: show a retrying screen and keep the session.
+  let user;
+  try {
+    user = await getCurrentUserOrUnavailable();
+  } catch (error) {
+    if (isSessionUnavailable(error)) return <XhairaSessionUnavailable />;
+    throw error;
+  }
+
+  // If no valid session, redirect to login (getSession logged the reason)
   if (!user) {
-    console.warn('[AppLayout] No valid session found — redirecting to /login');
+    logEvent('info', 'app_layout.redirect_login', {});
     redirect('/login');
   }
 
