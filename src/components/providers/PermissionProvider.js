@@ -6,7 +6,8 @@
  * Provides: usePermissions() hook for checking permissions anywhere in the UI
  */
 
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { decide, deserializeEffective } from '@/lib/authz/can';
 import { useRouter } from 'next/navigation';
 import { nextSessionStatus, retryDelayMs, XHAIRA_UNAUTHENTICATED_EVENT } from '@/lib/xhaira-session-status';
 
@@ -18,6 +19,7 @@ const PermissionContext = createContext({
   loading: true,
   status: 'loading',
   hasPermission: () => false,
+  can: () => false,
   hasAnyPermission: () => false,
   hasModuleAccess: () => false,
   refreshPermissions: () => {},
@@ -139,14 +141,28 @@ export function PermissionProvider({ children }) {
   /**
    * Check if user has a specific permission (e.g., 'deals.create')
    */
+  // Same decision rules as the server (src/lib/authz/can.js): explicit deny,
+  // direct grant, role grant with scope, superadmin role, legacy aliases.
+  const effective = useMemo(() => {
+    const access = state.user?.permission_access;
+    if (access) return deserializeEffective(access);
+    // Older /api/auth/me responses: a flat key list, all at organization scope.
+    return deserializeEffective({
+      scopes: Object.fromEntries((state.permissions || []).map((key) => [key, 'organization'])),
+    });
+  }, [state.user, state.permissions]);
+
+  /**
+   * can('members.photo.capture') or can(key, { record: { ownerUserId, departmentId } })
+   */
   const hasPermission = useCallback(
-    (permission) => {
+    (permission, context) => {
       if (!state.user) return false;
-      if (state.user.is_superadmin) return true;
+      if (state.user.is_superadmin) return !String(permission).startsWith('platform.');
       if (state.permissions.includes('*')) return true;
-      return state.permissions.includes(permission);
+      return decide({ id: state.user.id, status: state.user.status }, effective, permission, context).allowed;
     },
-    [state.user, state.permissions]
+    [state.user, state.permissions, effective]
   );
 
   /**
@@ -157,9 +173,9 @@ export function PermissionProvider({ children }) {
       if (!state.user) return false;
       if (state.user.is_superadmin) return true;
       if (state.permissions.includes('*')) return true;
-      return permissionList.some(p => state.permissions.includes(p));
+      return permissionList.some(p => hasPermission(p));
     },
-    [state.user, state.permissions]
+    [state.user, state.permissions, hasPermission]
   );
 
   /**
@@ -179,6 +195,7 @@ export function PermissionProvider({ children }) {
     ...state,
     loading: state.status === 'loading' || (state.status === 'error' && !state.user),
     hasPermission,
+    can: hasPermission,
     hasAnyPermission,
     hasModuleAccess,
     refreshPermissions: loadPermissions,
@@ -196,6 +213,15 @@ export function PermissionProvider({ children }) {
  */
 export function usePermissions() {
   return useContext(PermissionContext);
+}
+
+/**
+ * Hook: one permission decision, e.g. useCan('members.photo.capture').
+ * Returns false while permissions are still loading.
+ */
+export function useCan(permission, context) {
+  const { can, loading } = useContext(PermissionContext);
+  return !loading && can(permission, context);
 }
 
 /**

@@ -18,11 +18,13 @@ export function MemberAvatar(props) {
   return <Avatar {...props} />;
 }
 
-export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoChange, onEditedPhoto, compact = false, showAvatar = true }) {
+export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoChange, onEditedPhoto, compact = false, showAvatar = true, canCapture = true, canUpload = true, canDelete = true }) {
   const cameraInput = useRef(null);
   const fileInput = useRef(null);
   const canvasRef = useRef(null);
   const [file, setFile] = useState(null);
+  // camera or file: the server checks members.photo.capture or members.photo.upload.
+  const [source, setSource] = useState('file');
   const [previewUrl, setPreviewUrl] = useState('');
   const [zoom, setZoom] = useState(1);
   const [horizontal, setHorizontal] = useState(0);
@@ -112,14 +114,14 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
       const blob = await new Promise((resolve) => canvasRef.current.toBlob(resolve, 'image/jpeg', 0.92));
       if (!blob) throw new Error('Could not prepare the edited image');
       if (!memberId && onEditedPhoto) {
-        onEditedPhoto(blob);
+        onEditedPhoto(blob, source);
         setFile(null);
         setMessage('Edited photo ready. It will upload when the member is registered.');
         return;
       }
       const form = new FormData();
       form.set('file', blob, 'member-photo.jpg');
-      const response = await fetchWithAuth(`/api/members/${memberId}/photo`, { method: 'POST', body: form });
+      const response = await fetchWithAuth(`/api/members/${memberId}/photo?source=${source}`, { method: 'POST', body: form });
       const result = await response.json();
       if (!response._ok || !result.success) throw new Error(result.error || 'Photo upload failed');
       onPhotoChange?.(`${result.photo_url}?v=${Date.now()}`);
@@ -159,9 +161,9 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
     <div className="flex w-full min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
       {showAvatar && <Avatar src={photoUrl} name={name} size={compact ? 'h-12 w-12' : 'h-20 w-20'} />}
       <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-        <button type="button" onClick={() => cameraInput.current?.click()} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><Camera size={15} />Take photo</button>
-        <button type="button" onClick={() => fileInput.current?.click()} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><ImagePlus size={15} />Choose photo</button>
-        {photoUrl && <button type="button" onClick={deletePhoto} disabled={busy} aria-label="Delete member photo" className="col-span-2 inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 sm:col-span-1"><Trash2 size={15} />Delete</button>}
+        {canCapture && <button type="button" onClick={() => { setSource('camera'); cameraInput.current?.click(); }} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><Camera size={15} />Take photo</button>}
+        {canUpload && <button type="button" onClick={() => { setSource('file'); fileInput.current?.click(); }} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><ImagePlus size={15} />Choose photo</button>}
+        {photoUrl && canDelete && <button type="button" onClick={deletePhoto} disabled={busy} aria-label="Delete member photo" className="col-span-2 inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 sm:col-span-1"><Trash2 size={15} />Delete</button>}
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={choosePhoto} className="sr-only" />
         <input ref={fileInput} type="file" accept="image/*" onChange={choosePhoto} className="sr-only" />
       </div>

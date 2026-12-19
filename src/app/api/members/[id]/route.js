@@ -1,15 +1,21 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
-import { requirePermission } from '@/lib/permissions.js';
+import { canUser, requirePermission } from '@/lib/permissions.js';
 import { getMemberFields, getMissingRequiredMemberFields, validateMemberFields } from '@/lib/member-config.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
+
+const KYC_FIELDS = ['national_id', 'id_type', 'date_of_birth', 'id_photo_url'];
+// pg returns DATE columns as local-midnight Date objects: compare calendar dates.
+const kycValue = (value) => (value instanceof Date
+  ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+  : String(value ?? '').trim().slice(0, /^\d{4}-\d{2}-\d{2}T/.test(String(value ?? '')) ? 10 : undefined));
 
 const PRIVATE_NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
 
 // GET /api/members/[id] — Get member details
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.member.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -58,7 +64,7 @@ export async function GET(request, { params }) {
 // PUT /api/members/[id] — Update member (full extended profile)
 export async function PUT(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.profile.update');
     if (perm instanceof NextResponse) return perm;
     const { auth } = perm;
     return await runWithOrganizationContext(auth.organizationId, async () => {
@@ -72,6 +78,16 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404 });
     }
     const oldData = current.rows[0];
+    // Identity (KYC) fields need their own permission when they actually change.
+    // Empty values leave the stored value in place (the UPDATE uses COALESCE).
+    const kycChanged = KYC_FIELDS.some((field) => {
+      const next = body[field];
+      if (next === undefined || next === null || next === '') return false;
+      return kycValue(next) !== kycValue(oldData[field]);
+    });
+    if (kycChanged && !await canUser(auth, 'members.kyc.update')) {
+      return NextResponse.json({ success: false, error: 'Access denied. Required permission: members.kyc.update' }, { status: 403 });
+    }
     const configuredFields = await getMemberFields(perm.auth.organizationId);
     const suppliedFields = Object.fromEntries(configuredFields
       .filter((field) => Object.hasOwn(body, field.field_name))
@@ -199,7 +215,7 @@ export async function PUT(request, { params }) {
 // DELETE /api/members/[id] — Move member to Trash by marking them exited
 export async function DELETE(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.member.trash');
     if (perm instanceof NextResponse) return perm;
     const { auth } = perm;
     return await runWithOrganizationContext(auth.organizationId, async () => {

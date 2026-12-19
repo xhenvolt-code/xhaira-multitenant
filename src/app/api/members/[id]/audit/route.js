@@ -6,7 +6,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // GET /api/members/[id]/audit — Audit trail for a member
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.audit.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

@@ -79,9 +79,9 @@ export const menuItems = [
     category: 'sections',
     module: 'members',
     submenu: [
-      { label: 'All Members',       href: '/app/members',             description: 'SACCO membership directory',         permission: 'members.view' },
+      { label: 'All Members',       href: '/app/members',             description: 'SACCO membership directory',         permission: 'members.member.view' },
       { label: 'Groups',            href: '/app/groups',              description: 'Organization groups',                 permission: 'members.view', groupsOnly: true },
-      { label: 'Member Accounts',   href: '/app/members?tab=accounts', description: 'Savings, loans & investment accounts', permission: 'members.view' },
+      { label: 'Member Accounts',   href: '/app/members?tab=accounts', description: 'Savings, loans & investment accounts', permission: 'members.accounts.view' },
     ],
   },
 
@@ -255,8 +255,8 @@ export const menuItems = [
       { label: 'Typography',          href: '/app/settings/typography',       icon: Type,    description: 'Font family, size & weight' },
       { label: 'Active Sessions',     href: '/app/settings/sessions',         icon: Shield,  description: 'Manage logged-in devices' },
       { label: 'SACCO Configuration', href: '/app/settings/configurations',   description: 'System-wide SACCO toggles & rules',  permission: 'finance.manage' },
-      { label: 'Member Fields',       href: '/app/settings/member-fields',    description: 'Configure member profile fields',    permission: 'members.view' },
-      { label: 'Member Documents',    href: '/app/settings/member-documents', description: 'Configure private member documents', permission: 'members.view' },
+      { label: 'Member Fields',       href: '/app/settings/member-fields',    description: 'Configure member profile fields',    permission: 'members.settings.fields.view' },
+      { label: 'Member Documents',    href: '/app/settings/member-documents', description: 'Configure private member documents', permission: 'members.settings.documents.view' },
     ],
   },
 ];
@@ -266,7 +266,7 @@ export const menuItems = [
  */
 export const quickAccessLinks = [
   { id: 'dashboard',    label: 'Dashboard',    icon: Home,     href: '/app/dashboard',    permission: 'dashboard.view' },
-  { id: 'members',      label: 'Members',      icon: Users,    href: '/app/members',      permission: 'members.view' },
+  { id: 'members',      label: 'Members',      icon: Users,    href: '/app/members',      permission: 'members.member.view' },
   { id: 'loans',        label: 'Loans',        icon: Banknote, href: '/app/loans',        permission: 'loans.view' },
   { id: 'transactions', label: 'Transactions', icon: DollarSign, href: '/app/transactions', permission: 'finance.view' },
 ];

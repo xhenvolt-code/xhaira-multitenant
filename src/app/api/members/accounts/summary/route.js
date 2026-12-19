@@ -9,7 +9,7 @@ export async function GET(request) {
   try {
     const financePermission = await requirePermission(request, 'finance.view');
     const permission = financePermission instanceof NextResponse
-      ? await requirePermission(request, 'members.view')
+      ? await requirePermission(request, 'members.accounts.view')
       : financePermission;
     if (permission instanceof NextResponse) return permission;
 

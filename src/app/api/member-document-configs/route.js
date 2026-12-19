@@ -7,7 +7,7 @@ const MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.settings.documents.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
       const result = await query('SELECT * FROM member_document_type_configs ORDER BY sort_order, label');
@@ -20,9 +20,8 @@ export async function GET(request) {
 
 export async function PUT(request) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.settings.documents.manage');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') return NextResponse.json({ success: false, error: 'Only the organization administrator can change document settings' }, { status: 403 });
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const { updates } = await request.json();
     if (!Array.isArray(updates)) return NextResponse.json({ success: false, error: 'updates array required' }, { status: 400 });

@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
 import UgandaAddressInput from '@/components/members/UgandaAddressInput';
 import MemberPhotoEditor from '@/components/members/MemberPhotoEditor';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 const inputClass = 'w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 const CORE = new Set(['first_name', 'last_name']);
@@ -16,6 +17,10 @@ export default function MemberRegistrationForm({ memberKind = 'individual', onDo
   const [groups, setGroups] = useState([]);
   const [form, setForm] = useState({ full_name: '', group_id: '' });
   const [photoBlob, setPhotoBlob] = useState(null);
+  const [photoSource, setPhotoSource] = useState('file');
+  const { can } = usePermissions();
+  const canCapturePhoto = can('members.photo.capture');
+  const canUploadPhoto = can('members.photo.upload');
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [groupRequirement, setGroupRequirement] = useState('optional');
   const [groupNature, setGroupNature] = useState('member_type');
@@ -89,7 +94,7 @@ export default function MemberRegistrationForm({ memberKind = 'individual', onDo
         try {
           const photoForm = new FormData();
           photoForm.set('file', photoBlob, 'member-photo.jpg');
-          const photoResponse = await fetchWithAuth(`/api/members/${result.data.id}/photo`, { method: 'POST', body: photoForm });
+          const photoResponse = await fetchWithAuth(`/api/members/${result.data.id}/photo?source=${photoSource}`, { method: 'POST', body: photoForm });
           const photoResult = await photoResponse.json();
           if (!photoResponse._ok || !photoResult.success) throw new Error(photoResult.error || 'Please add the photo from the member profile.');
         } catch (error) {
@@ -164,7 +169,7 @@ export default function MemberRegistrationForm({ memberKind = 'individual', onDo
 
   return <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
     <h2 className="text-lg font-semibold text-foreground">{memberKind === 'group' ? 'Register Group' : 'Register New Member'}</h2>
-    {memberKind === 'individual' && <section className="rounded-lg border border-border bg-muted/20 p-3 sm:p-4"><p className="mb-2 text-sm font-medium text-foreground">Member photo</p><p className="mb-3 text-xs text-muted-foreground">Take a picture with the device camera or choose one from your photos. You can crop and adjust it before it uploads with the member record.</p><MemberPhotoEditor name={form.full_name} photoUrl={photoPreviewUrl || null} onEditedPhoto={setPhotoBlob} /></section>}
+    {memberKind === 'individual' && (canCapturePhoto || canUploadPhoto) && <section className="rounded-lg border border-border bg-muted/20 p-3 sm:p-4"><p className="mb-2 text-sm font-medium text-foreground">Member photo</p><p className="mb-3 text-xs text-muted-foreground">Take a picture with the device camera or choose one from your photos. You can crop and adjust it before it uploads with the member record.</p><MemberPhotoEditor name={form.full_name} photoUrl={photoPreviewUrl || null} canCapture={canCapturePhoto} canUpload={canUploadPhoto} onEditedPhoto={(blob, source) => { setPhotoBlob(blob); setPhotoSource(source || 'file'); }} /></section>}
     {configError && <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
       <span>{configError}</span>
       <button type="button" onClick={loadFormConfig} className="shrink-0 underline">Retry</button>

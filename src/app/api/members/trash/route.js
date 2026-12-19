@@ -5,7 +5,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 export async function GET(request) {
   try {
-    const permission = await requirePermission(request, 'members.manage');
+    const permission = await requirePermission(request, 'members.trash.view');
     if (permission instanceof NextResponse) return permission;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
       const result = await query(

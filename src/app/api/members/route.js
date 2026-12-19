@@ -10,7 +10,7 @@ const PRIVATE_NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
 // GET /api/members — List all SACCO members
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.member.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -105,7 +105,7 @@ export async function GET(request) {
 // POST /api/members — Register a new SACCO member
 export async function POST(request) {
   try {
-    const perm = await requirePermission(request, 'members.create');
+    const perm = await requirePermission(request, 'members.member.create');
     if (perm instanceof NextResponse) return perm;
     const { auth } = perm;
     return await runWithOrganizationContext(auth.organizationId, async () => {

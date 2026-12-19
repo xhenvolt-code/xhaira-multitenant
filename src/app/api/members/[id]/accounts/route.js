@@ -7,7 +7,7 @@ import { generateMemberAccountNumber } from '@/lib/member-account-number.js';
 // GET /api/members/[id]/accounts — List accounts for a member
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.accounts.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
@@ -51,7 +51,7 @@ export async function GET(request, { params }) {
 // POST /api/members/[id]/accounts — Open a new account for a member
 export async function POST(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.accounts.open');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

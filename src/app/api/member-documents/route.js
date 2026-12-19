@@ -38,7 +38,7 @@ function isValidSignature(mimeType, bytes) {
 // POST /api/member-documents — upload a tenant-private, authenticated asset.
 export async function POST(request) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.documents.upload');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const form = await request.formData();
@@ -100,7 +100,7 @@ export async function POST(request) {
 // GET /api/member-documents?member_id=... — return short-lived private download links.
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.documents.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const memberId = new URL(request.url).searchParams.get('member_id');

@@ -8,7 +8,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 // Permanently remove a member and all organization-scoped financial records.
 export async function DELETE(request, { params }) {
-  const permission = await requirePermission(request, 'members.manage');
+  const permission = await requirePermission(request, 'members.member.purge');
   if (permission instanceof NextResponse) return permission;
 
   const { id } = await params;

@@ -6,7 +6,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 // GET /api/members/[id]/accounts/[accountId]/ledger — Ledger entries for a member account
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.accounts.statement.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 

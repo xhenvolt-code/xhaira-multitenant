@@ -22,7 +22,7 @@ const STATUS_STYLES = {
 
 export default function MembersPage() {
   const { rememberMembers, forgetMember } = useMembersData();
-  const { user } = usePermissions();
+  const { user, hasPermission } = usePermissions();
   const organizationId = user?.organizationId || '';
   const userId = user?.id || '';
   const identityKey = `${organizationId}:${userId}`;
@@ -174,13 +174,13 @@ export default function MembersPage() {
           <p className="text-sm text-muted-foreground mt-1">Manage cooperative members and groups separately</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {activeView === 'members' && <Link href="/app/members/trash" className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40 sm:flex-none">
+          {activeView === 'members' && hasPermission('members.trash.view') && <Link href="/app/members/trash" className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40 sm:flex-none">
             <Trash2 className="h-4 w-4" /> Trash
           </Link>}
-          <button onClick={() => setShowForm(!showForm)}
+          {(activeView !== 'members' || hasPermission('members.member.create')) && <button onClick={() => setShowForm(!showForm)}
             className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 sm:flex-none">
             <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : activeView === 'members' ? 'New Member' : 'New Group'}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -349,7 +349,7 @@ export default function MembersPage() {
                       {m.joined_at ? new Date(m.joined_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
+                      {hasPermission('members.member.trash') && <button
                         type="button"
                         onClick={() => deleteMember(m)}
                         disabled={deletingMemberId === m.id}
@@ -359,7 +359,7 @@ export default function MembersPage() {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         {deletingMemberId === m.id ? 'Moving…' : 'Delete'}
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}

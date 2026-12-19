@@ -28,7 +28,7 @@ function validOptions(options) {
 // GET /api/member-field-configs — List member form field configurations
 export async function GET(request) {
   try {
-    const perm = await requirePermission(request, 'members.view');
+    const perm = await requirePermission(request, 'members.settings.fields.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
       const result = await query(
@@ -44,11 +44,8 @@ export async function GET(request) {
 // PUT /api/member-field-configs — Batch update field configs
 export async function PUT(request) {
   try {
-    const perm = await requirePermission(request, 'finance.manage');
+    const perm = await requirePermission(request, 'members.settings.fields.manage');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') {
-      return NextResponse.json({ success: false, error: 'Only the organization administrator can change member fields' }, { status: 403 });
-    }
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
 
     const body = await request.json();

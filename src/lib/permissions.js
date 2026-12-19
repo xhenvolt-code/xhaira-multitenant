@@ -20,6 +20,8 @@ import { query } from './db.js';
 import { verifyAuth } from './auth-utils.js';
 import { getOrganizationContext, runWithOrganizationContext } from './organization-context.js';
 import { NextResponse } from 'next/server';
+import { buildEffectivePermissions, decide, serializeEffective } from './authz/can.js';
+import { isPlatformKey } from './authz/catalog.js';
 
 // ============================================================================
 // PERMISSION CACHE (in-memory, per-process)
@@ -37,8 +39,9 @@ const permissionLoads = new Map(); // in-flight loads, keyed like permissionCach
 async function getCachedPermissions(userId) {
   const organizationId = getOrganizationContext();
   const cacheKey = `${organizationId || 'unscoped'}:${userId}`;
+  const rbacVersion = organizationId ? await currentRbacVersion(organizationId) : null;
   const cached = permissionCache.get(cacheKey);
-  if (cached && cached.expiry > Date.now()) {
+  if (cached && cached.expiry > Date.now() && cached.rbacVersion === rbacVersion) {
     return cached;
   }
   // One load per key at a time: parallel requests on page load share it.
@@ -46,14 +49,15 @@ async function getCachedPermissions(userId) {
   if (pending) return pending;
 
   const load = (async () => {
-    const [permissions, hierarchyLevel, authorityLevel, dataScope, departmentId] = await Promise.all([
+    const [{ effective, permissions }, hierarchyLevel, authorityLevel, dataScope, departmentId] = await Promise.all([
       loadUserPermissionsFromDB(userId),
       getUserHierarchyLevel(userId),
       getUserAuthorityLevel(userId),
       getUserDataScope(userId),
       getUserDepartmentId(userId),
     ]);
-    const entry = { permissions, hierarchyLevel, authorityLevel, dataScope, departmentId, expiry: Date.now() + CACHE_TTL_MS };
+    effective.departmentId = departmentId ?? null;
+    const entry = { effective, permissions, hierarchyLevel, authorityLevel, dataScope, departmentId, rbacVersion, expiry: Date.now() + CACHE_TTL_MS };
     // Never cache an EMPTY permission set. It used to be cached for 5 minutes,
     // so one bad load (e.g. a query that lost its organization context) hid
     // every permission-gated part of the UI until the cache expired.
@@ -69,7 +73,7 @@ async function getCachedPermissions(userId) {
 }
 
 export function shouldCachePermissions(entry) {
-  return Array.isArray(entry?.permissions) && entry.permissions.length > 0;
+  return (Array.isArray(entry?.permissions) && entry.permissions.length > 0) || entry?.effective?.isSuperadmin === true;
 }
 
 /**
@@ -99,53 +103,154 @@ export function invalidateAllPermissionCaches() {
  * Fallback path: users.role (text) → roles → role_permissions → permissions
  *   (used when the user has no linked staff record yet, e.g. orphan users)
  */
+// Columns and tables added by migration 1004. Until it is applied the loader
+// uses the pre-1004 queries, so deploying this code first changes nothing.
+const MISSING_SCHEMA_CODES = new Set(['42703', '42P01']);
+export function isMissingRbacSchema(error) {
+  return MISSING_SCHEMA_CODES.has(error?.code);
+}
+
+// Roles reached through staff_roles; if there are none, through users.role_id
+// or the legacy users.role name (users without a staff record).
+const USER_ROLES_SQL = `
+  WITH staff_role_ids AS (
+    SELECT r.id
+      FROM public.users u
+      JOIN public.staff s ON u.staff_id = s.id AND s.organization_id = $2
+      JOIN public.staff_roles sr ON sr.staff_id = s.id AND sr.organization_id = $2
+      JOIN public.roles r ON sr.role_id = r.id AND r.organization_id = $2 AND r.is_active = true
+     WHERE u.id = $1 AND u.organization_id = $2
+  ), fallback_role_ids AS (
+    SELECT r.id
+      FROM public.users u
+      JOIN public.roles r
+        ON r.organization_id = u.organization_id AND r.is_active = true
+       AND (r.id = u.role_id OR (u.role_id IS NULL AND r.name = u.role))
+     WHERE u.id = $1 AND u.organization_id = $2
+       -- Same rule as before 1004: fall back only when the staff roles grant nothing.
+       AND NOT EXISTS (
+         SELECT 1 FROM staff_role_ids sri
+           JOIN public.role_permissions rp ON rp.role_id = sri.id AND rp.organization_id = $2
+       )
+  )
+  SELECT id FROM staff_role_ids UNION SELECT id FROM fallback_role_ids`;
+
+async function loadGranularPermissionRows(userId, organizationId) {
+  const [grants, overrides, flags] = await Promise.all([
+    query(
+      `WITH user_roles AS (${USER_ROLES_SQL})
+       SELECT p.module || '.' || p.action AS key, rp.scope
+         FROM user_roles ur
+         JOIN public.role_permissions rp ON rp.role_id = ur.id AND rp.organization_id = $2
+         JOIN public.permissions p ON p.id = rp.permission_id AND p.is_platform = false`,
+      [userId, organizationId]
+    ),
+    query(
+      `SELECT p.module || '.' || p.action AS key, o.effect, o.scope, o.expires_at
+         FROM public.user_permission_overrides o
+         JOIN public.permissions p ON p.id = o.permission_id AND p.is_platform = false
+        WHERE o.organization_id = $2 AND o.user_id = $1`,
+      [userId, organizationId]
+    ),
+    query(
+      `WITH user_roles AS (${USER_ROLES_SQL})
+       SELECT COALESCE(BOOL_OR(r.is_superadmin), false) AS is_superadmin
+         FROM user_roles ur JOIN public.roles r ON r.id = ur.id`,
+      [userId, organizationId]
+    ),
+  ]);
+  return { roleGrants: grants.rows, overrides: overrides.rows, isSuperadmin: flags.rows[0]?.is_superadmin === true };
+}
+
+async function loadLegacyPermissionRows(userId, organizationId) {
+  const result = await query(
+    `WITH user_roles AS (${USER_ROLES_SQL})
+     SELECT DISTINCT p.module || '.' || p.action AS key, 'organization' AS scope
+       FROM user_roles ur
+       JOIN public.role_permissions rp ON rp.role_id = ur.id AND rp.organization_id = $2
+       JOIN public.permissions p ON p.id = rp.permission_id`,
+    [userId, organizationId]
+  );
+  return { roleGrants: result.rows, overrides: [], isSuperadmin: false };
+}
+
+/**
+ * Load a user's grants from the DB (internal, used by the cache).
+ * Returns the effective-permission object used by can() plus the flat key list
+ * older callers read.
+ */
 async function loadUserPermissionsFromDB(userId) {
   const organizationId = getOrganizationContext();
   if (!organizationId) throw new Error('Organization context is required to load permissions');
 
-  const result = await query(
-      `SELECT DISTINCT p.module, p.action
-       FROM public.users u
-       JOIN public.staff s ON u.staff_id = s.id AND s.organization_id = $2
-       JOIN public.staff_roles sr ON sr.staff_id = s.id AND sr.organization_id = $2
-       JOIN public.roles r ON sr.role_id = r.id AND r.organization_id = $2 AND r.is_active = true
-       JOIN public.role_permissions rp ON rp.role_id = r.id AND rp.organization_id = $2
-       JOIN public.permissions p ON rp.permission_id = p.id
-       WHERE u.id = $1 AND u.organization_id = $2
-       ORDER BY p.module, p.action`,
-      [userId, organizationId]
-  );
-  if (result.rows.length > 0) {
-    return result.rows.map(r => `${r.module}.${r.action}`);
+  let rows;
+  try {
+    rows = await loadGranularPermissionRows(userId, organizationId);
+  } catch (error) {
+    if (!isMissingRbacSchema(error)) throw error;
+    rows = await loadLegacyPermissionRows(userId, organizationId);
   }
+  const effective = buildEffectivePermissions(rows);
+  return { effective, permissions: Object.keys(serializeEffective(effective).scopes).sort() };
+}
 
-  const fallback = await query(
-      `SELECT DISTINCT p.module, p.action
-       FROM public.users u
-       JOIN public.roles r
-         ON r.organization_id = u.organization_id AND r.is_active = true
-        AND (r.id = u.role_id OR (u.role_id IS NULL AND r.name = u.role))
-       JOIN public.role_permissions rp ON rp.role_id = r.id AND rp.organization_id = u.organization_id
-       JOIN public.permissions p ON rp.permission_id = p.id
-       WHERE u.id = $1 AND u.organization_id = $2
-       ORDER BY p.module, p.action`,
-      [userId, organizationId]
-  );
-  return fallback.rows.map(r => `${r.module}.${r.action}`);
+// Cross-instance invalidation: migration 1004 bumps xhaira_rbac_versions on
+// every RBAC change. Each instance re-reads the counter at most every few
+// seconds and drops its cached entries for that organization when it moves.
+const RBAC_VERSION_TTL_MS = 5000;
+const rbacVersions = new Map(); // organizationId -> { version, checkedAt }
+
+async function currentRbacVersion(organizationId) {
+  const known = rbacVersions.get(organizationId);
+  if (known && Date.now() - known.checkedAt < RBAC_VERSION_TTL_MS) return known.version;
+  let version = null;
+  try {
+    const result = await query('SELECT version FROM public.xhaira_rbac_versions WHERE organization_id = $1', [organizationId]);
+    version = result.rows[0]?.version != null ? String(result.rows[0].version) : null;
+  } catch (error) {
+    if (!isMissingRbacSchema(error)) throw error;
+  }
+  rbacVersions.set(organizationId, { version, checkedAt: Date.now() });
+  return version;
+}
+
+/**
+ * The effective permissions of the current organization's user, for can().
+ */
+export async function getEffectivePermissions(userId) {
+  const { effective } = await getCachedPermissions(userId);
+  return effective;
+}
+
+/**
+ * Server-side permission decision for an authenticated user.
+ *   auth:    the object verifyAuth / requirePermission returns
+ *   key:     'module.resource.action' (legacy 'module.action' keys also work)
+ *   context: { record: { ownerUserId, departmentId } } to check one record's scope
+ */
+export async function canUser(auth, key, context) {
+  if (!auth?.userId || !auth.organizationId) return false;
+  // users.role = 'superadmin' is how organization owners are recorded today;
+  // migration 1004 also flags their role, which is what decide() reads.
+  if (auth.role === 'superadmin') return !isPlatformKey(key);
+  return runWithOrganizationContext(auth.organizationId, async () => {
+    const effective = await getEffectivePermissions(auth.userId);
+    return decide({ id: auth.userId, status: auth.status }, effective, key, context).allowed;
+  });
 }
 
 /**
  * Check if user has a specific permission via cached RBAC
  * @param {string} userId - User UUID
  * @param {string} module - Module name (e.g., 'finance')
- * @param {string} action - Action name (e.g., 'view')
+ * @param {string} action - Action name (e.g., 'view' or 'photo.capture')
  * @param {string} userRole - User's role from session
  * @returns {Promise<boolean>}
  */
 export async function hasPermission(userId, module, action, userRole) {
   if (userRole === 'superadmin') return true;
-  const { permissions } = await getCachedPermissions(userId);
-  return permissions.includes(`${module}.${action}`);
+  const { effective } = await getCachedPermissions(userId);
+  return decide({ id: userId }, effective, `${module}.${action}`).allowed;
 }
 
 /**
