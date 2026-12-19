@@ -166,6 +166,65 @@ export async function getMarzpayDisbursement(uuid) {
   return { ok: true, transaction: normalizeMarzpayTransaction(response.json, 'disbursement'), error: null };
 }
 
+// ── Platform wallet (/app/platform only) ─────────────────────────────────────
+
+function moneyFrom(value) {
+  if (value == null) return null;
+  if (typeof value === 'object') {
+    const raw = Number(value.raw ?? value.amount ?? value.value);
+    return Number.isFinite(raw) ? { amount: raw, currency: value.currency ?? null } : null;
+  }
+  const raw = Number(value);
+  return Number.isFinite(raw) ? { amount: raw, currency: null } : null;
+}
+
+/** The one MarzPay wallet behind every organization: real balances from MarzPay. */
+export async function getMarzpayWalletBalance() {
+  const response = await requestMarzpay('GET', '/balance');
+  if (!response.ok) return { ok: false, error: String(response.error || `MarzPay returned HTTP ${response.status}`).slice(0, 240) };
+  const account = response.json?.data?.account ?? {};
+  return {
+    ok: true,
+    wallet: {
+      businessName: account.business_name ?? null,
+      available: moneyFrom(account.available_balance ?? account.balance),
+      total: moneyFrom(account.total_balance),
+      mode: account.status?.mode ?? null,
+      accountStatus: account.status?.account_status ?? null,
+      isFrozen: account.status?.is_frozen === true,
+      freezeReason: account.status?.freeze_reason ?? null,
+      limits: account.limits ?? null,
+      summary: response.json?.data?.summary ?? null,
+      lastUpdated: response.json?.data?.metadata?.last_updated ?? null,
+    },
+  };
+}
+
+/** Every credit and debit on the MarzPay wallet, payout charges included. */
+export async function getMarzpayWalletHistory({ page = 1, perPage = 50, operation = null, startDate = null, endDate = null } = {}) {
+  const params = new URLSearchParams({ page: String(Math.max(1, page | 0)), per_page: String(Math.min(100, Math.max(1, perPage | 0))) });
+  if (operation === 'credit' || operation === 'debit') params.set('operation', operation);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(startDate || '')) params.set('start_date', startDate);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(endDate || '')) params.set('end_date', endDate);
+  const response = await requestMarzpay('GET', `/balance/history?${params}`);
+  if (!response.ok) return { ok: false, error: String(response.error || `MarzPay returned HTTP ${response.status}`).slice(0, 240) };
+  const data = response.json?.data ?? {};
+  return {
+    ok: true,
+    history: (Array.isArray(data.history) ? data.history : []).map((item) => ({
+      uuid: item.uuid ?? null,
+      amount: moneyFrom(item.amount),
+      operation: item.operation ?? null,
+      type: item.type ?? null,
+      description: item.description ?? null,
+      balanceBefore: moneyFrom(item.balance_before),
+      balanceAfter: moneyFrom(item.balance_after),
+      timestamp: item.timestamp ?? null,
+    })),
+    pagination: data.pagination ?? null,
+  };
+}
+
 export function verifyMarzpayWebhook(rawBody, signatureHeader, secret, nowMs = Date.now()) {
   if (!signatureHeader) return 'unsigned';
   const match = /t=(\d+)\s*,\s*v1=([0-9a-fA-F]+)/.exec(String(signatureHeader));
