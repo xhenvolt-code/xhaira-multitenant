@@ -441,7 +441,7 @@ What is known so far:
 
 ## Open questions for the user
 
-1. **Base branch** for Phases 2–6: build on `xhaira-session-reliability` (recommended: it carries the tenant-context, permission-cache and auth fixes these phases depend on) or on `main`?
+1. ~~Base branch~~ **Decided 2026-12-19: Phases 2–6 build on `xhaira-session-reliability`.**
 2. **The rest of the Phase 6 spec** (and anything after it).
 3. Which roles should receive the newly reachable member keys (photo capture and upload, profile edit, documents, open account)? Today only superadmin can do these, because `members.manage` does not exist.
 4. Should the Phase 5 security fixes (webhook signature, reference check, phone-verification auth) ship **before** Phase 2 as a small separate change? They touch organization-facing MarzPay code, so they need your OK.
