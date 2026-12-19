@@ -1,4 +1,5 @@
 import { getPool } from '@/lib/db.js';
+import { feeCalculationFor, loadOrganizationFeeSetup } from '@/lib/fees/organization-fee-ledger.js';
 import { validateWithdrawal } from '@/lib/account-rules-engine.js';
 import { getMarzpayDisbursement, isMarzpayConfigured, sendMarzpayMoney } from '@/lib/payments/marzpay.js';
 import {
@@ -130,14 +131,24 @@ export async function createMobileMoneyDisbursement({ amountUgx, phone, memberAc
       [memberAccountId]
     );
     const reservedResult = await client.query(
-      `SELECT COALESCE(SUM(amount_minor), 0)::numeric AS amount
+      `SELECT COALESCE(SUM(amount_minor + COALESCE((fee_calculation->>'organization_fee_minor')::numeric, 0)), 0)::numeric AS amount
          FROM payment_intents
         WHERE member_account_id = $1 AND direction = 'disbursement'
           AND status = ANY($2::text[])`,
       [memberAccountId, OPEN_STATUSES]
     );
     const available = Number(balanceResult.rows[0]?.balance || 0) - Number(reservedResult.rows[0]?.amount || 0);
-    const ruleCheck = await validateWithdrawal(memberAccountId, amountUgx, available);
+    // Organization withdrawal fee: fixed now, charged when MarzPay confirms the payout.
+    const feeSetup = await loadOrganizationFeeSetup(client, 'withdrawal');
+    const feeCalculation = feeCalculationFor(feeSetup, { direction: 'withdrawal', amountMinor: amountUgx });
+    const totalDebit = amountUgx + feeCalculation.organization_fee_minor;
+    if (available < totalDebit) {
+      await client.query('ROLLBACK');
+      return { ok: false, status: 422, error: feeCalculation.organization_fee_minor
+        ? `Insufficient balance: UGX ${amountUgx} plus a withdrawal fee of UGX ${feeCalculation.organization_fee_minor} is more than the available UGX ${available}`
+        : `Insufficient balance: available UGX ${available}` };
+    }
+    const ruleCheck = await validateWithdrawal(memberAccountId, totalDebit, available);
     if (!ruleCheck.allowed) {
       await client.query('ROLLBACK');
       return { ok: false, status: 422, error: ruleCheck.reason };
@@ -145,13 +156,14 @@ export async function createMobileMoneyDisbursement({ amountUgx, phone, memberAc
 
     const inserted = await client.query(
       `INSERT INTO payment_intents
-         (idempotency_key, direction, amount_minor, settlement_account_id, member_account_id, phone_masked, metadata, created_by)
-       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7)
+         (idempotency_key, direction, amount_minor, settlement_account_id, member_account_id, phone_masked, metadata, created_by, fee_calculation)
+       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb)
        ON CONFLICT (organization_id, idempotency_key) DO NOTHING
        RETURNING id, provider_reference, status`,
       [idempotencyKey, amountUgx, settlementAccountId, memberAccountId,
         `${normalizedPhone.slice(0, 6)}***${normalizedPhone.slice(-3)}`,
-        JSON.stringify({ reason: reason.trim(), depositor_name: depositorName, receiver_name: receiverName.trim() }), userId]
+        JSON.stringify({ reason: reason.trim(), depositor_name: depositorName, receiver_name: receiverName.trim() }), userId,
+        JSON.stringify({ ...feeCalculation, organization_fee_income_account_id: feeSetup?.incomeAccountId || null })]
     );
     if (!inserted.rows[0]) {
       const conflictingIntent = await client.query(
