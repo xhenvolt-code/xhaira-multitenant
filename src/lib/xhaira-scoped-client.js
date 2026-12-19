@@ -21,6 +21,7 @@
  *    (with the caller's own BEGIN options, e.g. isolation level).
  */
 
+const ORIGINAL_QUERY = Symbol.for('xhaira.originalQuery');
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROLE_PATTERN = /^[a-z_][a-z0-9_]*$/;
 const BEGIN_PATTERN = /^\s*(BEGIN|START\s+TRANSACTION)\b/i;
@@ -50,7 +51,13 @@ export function scopeStatement(role, organizationId) {
  * organization-scoped. `releaseRaw` is the client's original release function.
  */
 export function scopeClient(client, { role, organizationId, releaseRaw }) {
-  const rawQuery = client.query.bind(client);
+  // pg's Pool hands out the SAME client object again on a later checkout.
+  // Always wrap the driver's original query (never a previous request's
+  // wrapper, which would carry that request's organization) and restore it
+  // on release.
+  const originalQuery = client[ORIGINAL_QUERY] || client.query;
+  client[ORIGINAL_QUERY] = originalQuery;
+  const rawQuery = originalQuery.bind(client);
   const scope = scopeStatement(role, organizationId);
   let inCallerTransaction = false;
   let releasePromise;
@@ -96,16 +103,18 @@ export function scopeClient(client, { role, organizationId, releaseRaw }) {
   client.release = (error) => {
     if (!releasePromise) {
       releasePromise = (async () => {
+        let releaseError = error;
         if (inCallerTransaction) {
           // Caller left a transaction open: never commit work implicitly.
           inCallerTransaction = false;
           try {
             await rawQuery('ROLLBACK');
           } catch (rollbackError) {
-            return releaseRaw(rollbackError);
+            releaseError = rollbackError;
           }
         }
-        return releaseRaw(error);
+        client.query = originalQuery;
+        return releaseRaw(releaseError);
       })();
     }
     return releasePromise;

@@ -71,6 +71,33 @@ test('ROLLBACK TO SAVEPOINT does not end the caller transaction', async () => {
   assert.equal(log.at(-1), 'SELECT 1', 'still inside caller transaction, no autocommit wrapper');
 });
 
+test('a pooled client reused by another organization never carries the old scope', async () => {
+  const OTHER = '99999999-8888-4777-8666-555555555555';
+  const log = [];
+  const client = { query: async (sql) => { log.push(sql); return { rows: [] }; } };
+  const first = scopeClient(client, { role: 'xhaira_runtime', organizationId: ORG, releaseRaw: () => {} });
+  await first.query('SELECT 1');
+  await first.release();
+  // pg returns the same object on the next checkout
+  const second = scopeClient(client, { role: 'xhaira_runtime', organizationId: OTHER, releaseRaw: () => {} });
+  log.length = 0;
+  await second.query('SELECT * FROM members');
+  const scopes = log.filter((s) => s.includes('app.organization_id'));
+  assert.equal(scopes.length, 1, 'exactly one scope statement, no nested wrapper');
+  assert.ok(scopes[0].includes(OTHER));
+  assert.ok(!log.some((s) => s.includes(ORG)), 'previous organization never applied');
+  await second.release();
+});
+
+test('release restores the driver query even if never used', async () => {
+  const client = { query: async () => ({ rows: [] }) };
+  const original = client.query;
+  const scoped = scopeClient(client, { role: 'xhaira_runtime', organizationId: ORG, releaseRaw: () => {} });
+  assert.notEqual(client.query, original);
+  await scoped.release();
+  assert.equal(client.query, original);
+});
+
 test('release rolls back a transaction the caller left open', async () => {
   const { scoped, log, released } = fakeClient();
   await scoped.query('BEGIN');
