@@ -1,6 +1,7 @@
 /**
  * Create a linked user account for an existing organization staff member.
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db.js';
 import { requirePermission, assertAuthorityOver, invalidateAllPermissionCaches } from '@/lib/permissions.js';
@@ -81,7 +82,7 @@ export async function POST(request, { params }) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'A new organization superadmin can only be created through organization registration' }, { status: 403 });
     }
-    if (role.name === 'admin' && auth.role !== 'superadmin') {
+    if (role.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged'))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'Only the organization superadmin can create administrators' }, { status: 403 });
     }

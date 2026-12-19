@@ -31,6 +31,7 @@ const STATUS_STYLES = {
 };
 
 const TABS = ['Profile', 'Accounts', 'Documents', 'Audit Trail'];
+const TAB_PERMISSIONS = { Accounts: 'members.accounts.view', Documents: 'members.documents.view', 'Audit Trail': 'members.audit.view' };
 
 const AUDIT_ACTION_STYLES = {
   created: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
@@ -427,14 +428,14 @@ export default function MemberDetailPage() {
     : member.full_name;
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       {/* Back link */}
       <Link href="/app/members" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> Back to Members
       </Link>
 
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3">
           <MemberAvatar src={member.photo_url} name={displayName} size="h-14 w-14" />
           <div>
@@ -446,7 +447,7 @@ export default function MemberDetailPage() {
           <span className={`text-xs font-medium px-2.5 py-1 rounded-full capitalize ${STATUS_STYLES[member.status] || ''}`}>
             {member.status}
           </span>
-          {activeTab === 'Profile' && !editing && (
+          {activeTab === 'Profile' && !editing && hasPermission('members.profile.update') && (
             <button onClick={() => setEditing(true)} className="flex items-center gap-1.5 px-3 py-2 border border-border rounded-lg text-sm hover:bg-muted transition">
               <Edit2 className="w-3.5 h-3.5" /> Edit
             </button>
@@ -482,13 +483,13 @@ export default function MemberDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-border">
-        <div className="flex gap-0">
-          {TABS.map(tab => (
+      <div className="overflow-x-auto border-b border-border">
+        <div className="flex min-w-max gap-0">
+          {TABS.filter(tab => !TAB_PERMISSIONS[tab] || hasPermission(TAB_PERMISSIONS[tab])).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab
                   ? 'border-blue-600 text-blue-600'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -506,7 +507,7 @@ export default function MemberDetailPage() {
       {/* === PROFILE TAB === */}
       {activeTab === 'Profile' && (
         <div className="space-y-4">
-          {hasPermission('members.manage') && <section className="rounded-xl border border-border bg-card p-5"><h3 className="mb-3 font-semibold text-foreground">Member photo</h3><MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))} /></section>}
+          {(hasPermission('members.photo.capture') || hasPermission('members.photo.upload') || hasPermission('members.photo.delete')) && <section className="rounded-xl border border-border bg-card p-5"><h3 className="mb-3 font-semibold text-foreground">Member photo</h3><MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} canCapture={hasPermission('members.photo.capture')} canUpload={hasPermission('members.photo.upload')} canDelete={hasPermission('members.photo.delete')} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))} /></section>}
           {member.profile_incomplete && <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
             This profile needs an update. Missing: {[...(member.missing_required_fields || []), ...(member.missing_required_documents || [])].join(', ')}
           </div>}
@@ -796,13 +797,13 @@ export default function MemberDetailPage() {
       {/* === ACCOUNTS TAB === */}
       {activeTab === 'Accounts' && (
         <div className="bg-card border border-border rounded-xl p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex items-center gap-3"><MemberAvatar src={member.photo_url} name={displayName} size="h-10 w-10"/><div><p className="text-xs text-muted-foreground">Account owner</p><p className="text-sm font-medium text-foreground">{displayName}</p></div></div>{hasPermission('members.manage') && <MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} compact showAvatar={false} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))}/>}</div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex items-center gap-3"><MemberAvatar src={member.photo_url} name={displayName} size="h-10 w-10"/><div><p className="text-xs text-muted-foreground">Account owner</p><p className="text-sm font-medium text-foreground">{displayName}</p></div></div>{(hasPermission('members.photo.capture') || hasPermission('members.photo.upload') || hasPermission('members.photo.delete')) && <MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} compact showAvatar={false} canCapture={hasPermission('members.photo.capture')} canUpload={hasPermission('members.photo.upload')} canDelete={hasPermission('members.photo.delete')} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))}/>}</div>
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-foreground">Member Accounts ({accounts.length})</h3>
-            <button onClick={() => setShowNewAccount(!showNewAccount)}
+            {hasPermission('members.accounts.open') && <button onClick={() => setShowNewAccount(!showNewAccount)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition">
               <Plus className="w-3.5 h-3.5" /> {showNewAccount ? 'Cancel' : 'Open Account'}
-            </button>
+            </button>}
           </div>
 
           {showNewAccount && (
@@ -929,7 +930,7 @@ export default function MemberDetailPage() {
       {activeTab === 'Documents' && (
         <div className="bg-card border border-border rounded-xl p-5 space-y-5">
           <h3 className="font-semibold">Private member documents</h3>
-          {documentConfigs.length > 0 && <form onSubmit={uploadMemberDocument} className="flex flex-wrap items-end gap-3 border-b border-border pb-5">
+          {documentConfigs.length > 0 && hasPermission('members.documents.upload') && <form onSubmit={uploadMemberDocument} className="flex flex-wrap items-end gap-3 border-b border-border pb-5">
             <label className="text-xs text-muted-foreground">Document type
               <select value={documentKey} onChange={(event) => setDocumentKey(event.target.value)} className="block mt-1 px-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm">
                 {documentConfigs.map((config) => <option key={config.document_key} value={config.document_key}>{config.label}{config.is_required ? ' *' : ''}</option>)}
@@ -946,7 +947,7 @@ export default function MemberDetailPage() {
               {memberDocuments.map((document) => <div key={document.id} className="flex items-center justify-between gap-4 py-3">
                 <div><p className="text-sm font-medium">{documentConfigs.find((item) => item.document_key === document.document_key)?.label || document.document_key}</p>
                   <p className="text-xs text-muted-foreground">{document.original_filename} · {Math.ceil(Number(document.file_size) / 1024)} KB</p></div>
-                <a href={document.download_url} target="_blank" rel="noreferrer" className="text-sm text-blue-600 hover:underline">Download</a>
+                {hasPermission('members.documents.download') && <a href={document.download_url} target="_blank" rel="noreferrer" className="text-sm text-blue-600 hover:underline">Download</a>}
               </div>)}
             </div>}
           <p className="text-xs text-muted-foreground">Download links expire after five minutes. Access and link issuance are recorded in the audit log.</p>

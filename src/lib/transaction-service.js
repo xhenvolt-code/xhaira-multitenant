@@ -15,6 +15,7 @@
 import { getPool } from '@/lib/db.js';
 import { validateWithdrawal } from '@/lib/account-rules-engine.js';
 import { getAccountLedgerDelta } from './account-ledger.js';
+import { feeCalculationFor, loadOrganizationFeeSetup, organizationFeeMetadata, postOrganizationFee } from './fees/organization-fee-ledger.js';
 
 /**
  * Get the system cash account ID (SACCO liquidity pool)
@@ -248,12 +249,15 @@ export async function getMemberAccountBalance(memberAccountId) {
 }
 
 /**
- * Deposit money into a member account (from SACCO cash)
+ * Deposit money into a member account (from SACCO cash).
+ * An organization deposit fee, when configured, is deducted from the credited
+ * amount in the same database transaction (see src/lib/fees).
  */
 export async function deposit({ memberAccountId, amount, description, reference, userId, paymentMethod = 'cash', reason, paidBy, receiverName }) {
   const pool = getPool();
   const client = await pool.connect();
   try {
+    await client.query('BEGIN');
     const systemAccountId = await getSystemAccountId(client);
     const ownerResult = await client.query(
       `SELECT m.full_name FROM member_accounts ma
@@ -261,9 +265,11 @@ export async function deposit({ memberAccountId, amount, description, reference,
        WHERE ma.id = $1 AND ma.organization_id = public.current_organization_id()`,
       [memberAccountId]
     );
-    client.release();
+    const feeSetup = await loadOrganizationFeeSetup(client, 'deposit');
+    const feeCalculation = feeCalculationFor(feeSetup, { direction: 'deposit', amountMinor: Math.round(amount) });
 
-    return await createTransaction({
+    const result = await createTransaction({
+      client,
       description: description || 'Member deposit',
       transaction_type: 'deposit',
       reference,
@@ -274,6 +280,8 @@ export async function deposit({ memberAccountId, amount, description, reference,
         depositor_name: paidBy || null,
         receiver_name: receiverName || ownerResult.rows[0]?.full_name || null,
         principal_minor: amount,
+        ...organizationFeeMetadata(feeCalculation),
+        ...(feeCalculation.organization_fee_minor ? { transaction_charges_minor: feeCalculation.organization_fee_minor } : {}),
       },
       userId,
       entries: [
@@ -281,14 +289,25 @@ export async function deposit({ memberAccountId, amount, description, reference,
         { account_id: systemAccountId, type: 'DEBIT', amount },
       ],
     });
+    const feeTransactionId = await postOrganizationFee(client, {
+      direction: 'deposit', memberAccountId, feeMinor: feeCalculation.organization_fee_minor,
+      incomeAccountId: feeSetup?.incomeAccountId, parentTransactionId: result.transaction.id,
+      reference, userId, calculation: feeCalculation, paymentMethod,
+    });
+    await client.query('COMMIT');
+    return { ...result, feeCalculation, feeTransactionId };
   } catch (err) {
-    client.release();
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
+  } finally {
+    client.release();
   }
 }
 
 /**
  * Withdraw money from a member account (to SACCO cash)
+ * An organization withdrawal fee, when configured, is charged on top of the
+ * amount and must fit in the available balance.
  */
 export async function withdraw({ memberAccountId, amount, description, reference, userId, paymentMethod = 'cash', force = false, reason, withdrawnTo }) {
   const pool = getPool();
@@ -304,7 +323,7 @@ export async function withdraw({ memberAccountId, amount, description, reference
         [memberAccountId]
       ),
       client.query(
-        `SELECT COALESCE(SUM(amount_minor), 0)::numeric AS amount
+        `SELECT COALESCE(SUM(amount_minor + COALESCE((fee_calculation->>'organization_fee_minor')::numeric, 0)), 0)::numeric AS amount
            FROM payment_intents
           WHERE member_account_id = $1 AND direction = 'disbursement'
             AND status = ANY($2::text[])`,
@@ -314,11 +333,16 @@ export async function withdraw({ memberAccountId, amount, description, reference
     const balance = Number(balanceResult.rows[0]?.balance || 0);
     const reserved = Number(reservedResult.rows[0]?.amount || 0);
     const available = balance - reserved;
-    if (available < amount) {
-      throw new Error(`Insufficient balance after pending withdrawals. Available: ${available}, Requested: ${amount}`);
+    const feeSetup = await loadOrganizationFeeSetup(client, 'withdrawal');
+    const feeCalculation = feeCalculationFor(feeSetup, { direction: 'withdrawal', amountMinor: Math.round(amount) });
+    const totalDebit = amount + feeCalculation.organization_fee_minor;
+    if (available < totalDebit) {
+      throw new Error(feeCalculation.organization_fee_minor
+        ? `Insufficient balance after pending withdrawals. Available: ${available}, Requested: ${amount} + withdrawal fee ${feeCalculation.organization_fee_minor}`
+        : `Insufficient balance after pending withdrawals. Available: ${available}, Requested: ${amount}`);
     }
     if (!force) {
-      const validation = await validateWithdrawal(memberAccountId, amount, available);
+      const validation = await validateWithdrawal(memberAccountId, totalDebit, available);
       if (!validation.allowed) {
         const error = new Error(validation.reason);
         error.code = 'RULE_VIOLATION';
@@ -334,6 +358,7 @@ export async function withdraw({ memberAccountId, amount, description, reference
       [memberAccountId]
     );
     const result = await createTransaction({
+      client,
       description: description || 'Member withdrawal',
       transaction_type: 'withdrawal',
       reference,
@@ -344,6 +369,8 @@ export async function withdraw({ memberAccountId, amount, description, reference
         depositor_name: ownerResult.rows[0]?.full_name || null,
         receiver_name: withdrawnTo || null,
         principal_minor: amount,
+        ...organizationFeeMetadata(feeCalculation),
+        ...(feeCalculation.organization_fee_minor ? { transaction_charges_minor: feeCalculation.organization_fee_minor } : {}),
       },
       userId,
       entries: [
@@ -351,8 +378,13 @@ export async function withdraw({ memberAccountId, amount, description, reference
         { account_id: systemAccountId, type: 'CREDIT', amount },
       ],
     });
+    const feeTransactionId = await postOrganizationFee(client, {
+      direction: 'withdrawal', memberAccountId, feeMinor: feeCalculation.organization_fee_minor,
+      incomeAccountId: feeSetup?.incomeAccountId, parentTransactionId: result.transaction.id,
+      reference, userId, calculation: feeCalculation, paymentMethod,
+    });
     await client.query('COMMIT');
-    return result;
+    return { ...result, feeCalculation, feeTransactionId };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

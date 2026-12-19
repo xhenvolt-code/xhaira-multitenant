@@ -2,6 +2,7 @@
  * GET  /api/docs        — List all docs (filtered by permission)
  * POST /api/docs        — Create a new doc (superadmin only)
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
@@ -54,7 +55,7 @@ export async function POST(request) {
     if (perm instanceof NextResponse) return perm;
     const { auth } = perm;
 
-    if (!auth.is_superadmin) {
+    if (!(await canUser(auth, 'org.docs.manage'))) {
       return NextResponse.json({ success: false, error: 'Superadmin required' }, { status: 403 });
     }
 

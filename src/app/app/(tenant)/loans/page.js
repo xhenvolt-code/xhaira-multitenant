@@ -111,6 +111,7 @@ function downloadLoanApplicationForm(organization = {}) {
 
 export default function LoansPage() {
   const { hasPermission } = usePermissions();
+  const canManageApplicantPhotos = hasPermission('members.manage') || hasPermission('loans.manage');
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
@@ -540,7 +541,7 @@ export default function LoansPage() {
                   </ul>
                 )}
               </div>
-              {selectedApplicant && <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3">{!hasPermission('members.manage') && <MemberAvatar src={selectedApplicant.photo_url} name={selectedApplicant.full_name} size="h-11 w-11"/>}<div><p className="text-sm font-medium text-foreground">Applicant photo</p><Link href={`/app/members/${selectedApplicant.id}`} className="text-xs text-primary hover:underline">Open member profile</Link></div></div>{hasPermission('members.manage') && <MemberPhotoEditor memberId={selectedApplicant.id} name={selectedApplicant.full_name} photoUrl={selectedApplicant.photo_url} compact onPhotoChange={(photoUrl) => setSelectedApplicant((current) => ({ ...current, photo_url: photoUrl }))}/>}</div></div>}
+              {selectedApplicant && <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3">{!canManageApplicantPhotos && <MemberAvatar src={selectedApplicant.photo_url} name={selectedApplicant.full_name} size="h-11 w-11"/>}<div><p className="text-sm font-medium text-foreground">Applicant photo</p><Link href={`/app/members/${selectedApplicant.id}`} className="text-xs text-primary hover:underline">Open member profile</Link></div></div>{canManageApplicantPhotos && <MemberPhotoEditor memberId={selectedApplicant.id} name={selectedApplicant.full_name} photoUrl={selectedApplicant.photo_url} compact showAvatar={false} onPhotoChange={(photoUrl) => setSelectedApplicant((current) => ({ ...current, photo_url: photoUrl }))}/>}</div></div>}
               {memberSearchLoading && <p className="mt-1 text-xs text-muted-foreground">Searching members…</p>}
               {memberSearchError && <p role="alert" className="mt-1 text-xs text-red-600">{memberSearchError}</p>}
               {!memberSearchLoading && !memberSearchError && memberSearch.trim().length >= 2 && !form.member_id && memberSuggestions.length === 0 && (

@@ -7,7 +7,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 export async function DELETE(request, { params }) {
   try {
-    const permission = await requirePermission(request, 'members.manage');
+    const permission = await requirePermission(request, 'members.member.trash');
     if (permission instanceof NextResponse) return permission;
     const { id } = await params;
     if (!UUID_PATTERN.test(String(id || ''))) return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404 });
@@ -39,7 +39,7 @@ export async function DELETE(request, { params }) {
 
 export async function PATCH(request, { params }) {
   try {
-    const permission = await requirePermission(request, 'members.manage');
+    const permission = await requirePermission(request, 'members.member.restore');
     if (permission instanceof NextResponse) return permission;
     const { id } = await params;
     if (!UUID_PATTERN.test(String(id || ''))) return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404 });

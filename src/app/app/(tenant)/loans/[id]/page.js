@@ -31,6 +31,7 @@ export default function LoanDetailPage() {
   const { id } = useParams();
   const toast = useToast();
   const { hasPermission } = usePermissions();
+  const canManageApplicantPhoto = hasPermission('members.manage') || hasPermission('loans.manage');
   const [loan, setLoan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [repayAmount, setRepayAmount] = useState('');
@@ -158,7 +159,7 @@ export default function LoanDetailPage() {
         <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_STYLES[loan.status] || ''}`}>{loan.status}</span>
       </div>
 
-      {hasPermission('members.manage') && <section className="rounded-xl border border-border bg-card p-4"><p className="mb-3 text-sm font-semibold text-foreground">Loan applicant photo</p><MemberPhotoEditor memberId={loan.member_id} name={loan.member_name} photoUrl={loan.member_photo_url} compact onPhotoChange={(photoUrl) => setLoan((current) => ({ ...current, member_photo_url: photoUrl }))}/></section>}
+      {canManageApplicantPhoto && <section className="rounded-xl border border-border bg-card p-4"><p className="mb-3 text-sm font-semibold text-foreground">Loan applicant photo</p><MemberPhotoEditor memberId={loan.member_id} name={loan.member_name} photoUrl={loan.member_photo_url} compact showAvatar={false} onPhotoChange={(photoUrl) => setLoan((current) => ({ ...current, member_photo_url: photoUrl }))}/></section>}
 
       {/* Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">

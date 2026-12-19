@@ -23,7 +23,7 @@ async function getCloudinaryAccount(organizationId, accountName) {
 
 export async function GET(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.documents.download');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const { id } = await params;

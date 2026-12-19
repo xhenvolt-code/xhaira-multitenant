@@ -55,9 +55,10 @@ export function RoutePermissionGuard({ children }) {
     const required = getRoutePermission(pathname);
     if (!required) return; // No specific permission mapped → accessible to all
 
-    // Check exact permission OR module-level access
-    const [module] = required.split('.');
-    const allowed = hasPermission(required) || hasModuleAccess(module);
+    // Granular keys (module.resource.action) need that exact key. Legacy
+    // module.action keys keep the old rule: any permission in the module.
+    const [module, ...rest] = required.split('.');
+    const allowed = hasPermission(required) || (rest.length === 1 && hasModuleAccess(module));
 
     if (!allowed && !redirectedRef.current) {
       redirectedRef.current = true;

@@ -5,11 +5,12 @@
  * Enterprise RBAC with hierarchy levels and comprehensive permission grid
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Shield, Plus, X, Check, Trash2, ChevronRight, Lock, Layers, Search, Building2 } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import { confirmDangerous } from '@/lib/confirm';
+import { diffIds } from '@/lib/authz/grant-diff.js';
 
 // Dynamic — no hardcoded hierarchy labels
 const getHierarchyLabel = (level) => {
@@ -28,6 +29,11 @@ export default function AdminRolesPage() {
   const [loading, setLoading] = useState(true);
   const [selectedRole, setSelectedRole] = useState(null);
   const [rolePermissions, setRolePermissions] = useState([]);
+  // What the server holds for the selected role; edits are saved as a diff against it.
+  const [loadedPermissions, setLoadedPermissions] = useState([]);
+  const [roleVersion, setRoleVersion] = useState(null);
+  const [roleLoadState, setRoleLoadState] = useState('idle');
+  const selectedRoleIdRef = useRef(null);
   const [showCreate, setShowCreate] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDescription, setNewRoleDescription] = useState('');
@@ -45,6 +51,8 @@ export default function AdminRolesPage() {
   const [departments, setDepartments] = useState([]);
   const [roleSearch, setRoleSearch] = useState('');
   const toast = useToast();
+  const pendingDiff = useMemo(() => diffIds(loadedPermissions, rolePermissions), [loadedPermissions, rolePermissions]);
+  const hasUnsavedPermissionChanges = pendingDiff.grant.length + pendingDiff.revoke.length > 0;
 
   useEffect(() => {
     fetchData();
@@ -71,45 +79,85 @@ export default function AdminRolesPage() {
   };
 
   const selectRole = async (role) => {
+    if (hasUnsavedPermissionChanges && !await confirmDangerous('You have unsaved permission changes for this role. Discard them?', 'Discard changes')) return;
+    selectedRoleIdRef.current = role.id;
     setSelectedRole(role);
     setShowCreate(false);
     setEditHierarchy(role.hierarchy_level);
     setEditAuthority(role.authority_level ?? 20);
     setEditDepartment(role.department_id || '');
     setEditAlias(role.alias || '');
+    // Never show (or save) a previous role's list while this one loads.
+    setRolePermissions([]);
+    setLoadedPermissions([]);
+    setRoleVersion(null);
+    setRoleLoadState('loading');
     try {
       const res = await fetchWithAuth(`/api/admin/roles/${role.id}`);
       const data = await res.json();
-      if (data.success) {
-        setRolePermissions(data.data.permissions.map((p) => p.id));
-      }
+      if (selectedRoleIdRef.current !== role.id) return; // user moved on
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load role');
+      const ids = data.data.permissions.map((p) => String(p.id).toLowerCase());
+      setLoadedPermissions(ids);
+      setRolePermissions(ids);
+      setRoleVersion(data.data.version ?? null);
+      setRoleLoadState('ready');
     } catch (err) {
+      if (selectedRoleIdRef.current !== role.id) return;
       console.error(err);
+      setRoleLoadState('error');
+      toast.error(`Could not load this role's permissions: ${err.message}`);
     }
   };
 
+  // Sends only what changed (grant / revoke), never the whole list, so a
+  // stale screen or someone else's concurrent edit cannot remove grants.
   const savePermissions = async () => {
-    if (!selectedRole) return;
+    if (!selectedRole || roleLoadState !== 'ready') return;
     setSaving(true);
     try {
-      await fetchWithAuth(`/api/admin/roles/${selectedRole.id}`, {
+      const diff = diffIds(loadedPermissions, rolePermissions);
+      const res = await fetchWithAuth(`/api/admin/roles/${selectedRole.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          permission_ids: rolePermissions,
+          grant: diff.grant,
+          revoke: diff.revoke,
+          version: roleVersion,
           hierarchy_level: editHierarchy,
           authority_level: editAuthority,
           department_id: editDepartment || null,
           alias: editAlias || null,
         }),
       });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save role');
+      const saved = data.permissions;
+      if (saved) {
+        const ids = saved.permission_ids.map((id) => String(id).toLowerCase());
+        setLoadedPermissions(ids);
+        setRolePermissions(ids);
+        setRoleVersion(saved.version);
+        const parts = [];
+        if (saved.granted.length) parts.push(`${saved.granted.length} granted`);
+        if (saved.revoked.length) parts.push(`${saved.revoked.length} removed`);
+        toast.success(`Role saved${parts.length ? `: ${parts.join(', ')}` : ''} · ${saved.count} permissions`);
+        if (saved.concurrent_changes_kept) {
+          (toast.info || toast.success)('Someone else changed this role while you were editing. Their changes were kept and yours were added.');
+        }
+      } else {
+        toast.success('Role saved');
+      }
       fetchData();
     } catch (err) {
       console.error(err);
+      toast.error(err.message || 'Failed to save role');
     } finally {
       setSaving(false);
     }
   };
+
+  const discardPermissionChanges = () => setRolePermissions(loadedPermissions);
 
   const createRole = async () => {
     if (!newRoleName.trim()) return;
@@ -505,7 +553,7 @@ export default function AdminRolesPage() {
                 {!selectedRole.is_system && (
                   <button
                     onClick={savePermissions}
-                    disabled={saving}
+                    disabled={saving || roleLoadState !== 'ready'}
                     className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-50 hover:opacity-90 transition-opacity"
                     style={{ background: 'var(--theme-primary, #3b82f6)' }}
                   >
@@ -536,10 +584,30 @@ export default function AdminRolesPage() {
               )}
               <div>
                 <h3 className="text-sm font-medium text-foreground mb-3">Module Permissions</h3>
+                {roleLoadState === 'loading' && (
+                  <p className="mb-3 text-xs text-muted-foreground">Loading this role&apos;s permissions…</p>
+                )}
+                {roleLoadState === 'error' && (
+                  <div className="mb-3 flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+                    Could not load this role&apos;s permissions, so editing is disabled to avoid saving an incomplete list.
+                    <button onClick={() => selectRole(selectedRole)} className="underline">Retry</button>
+                  </div>
+                )}
+                {roleLoadState === 'ready' && hasUnsavedPermissionChanges && (
+                  <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+                    <span>
+                      Unsaved: <strong className="text-emerald-600">+{pendingDiff.grant.length} to grant</strong>
+                      {' · '}
+                      <strong className="text-red-500">−{pendingDiff.revoke.length} to remove</strong>
+                      {' · '}{loadedPermissions.length} → {rolePermissions.length} permissions. Only these changes are saved.
+                    </span>
+                    <button onClick={discardPermissionChanges} className="underline text-muted-foreground">Discard</button>
+                  </div>
+                )}
                 <PermissionGrid
                   permList={rolePermissions}
                   setPerm={setRolePermissions}
-                  isSystem={selectedRole.is_system}
+                  isSystem={selectedRole.is_system || roleLoadState !== 'ready'}
                 />
               </div>
             </div>

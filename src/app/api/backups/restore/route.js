@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { dispatch } from '@/lib/system-events.js';
@@ -53,7 +54,7 @@ export async function POST(request) {
 export async function GET(request) {
   try {
     const auth = await verifyAuth(request);
-    if (!auth || (auth.role !== 'superadmin' && auth.role !== 'admin')) {
+    if (!auth || !(await canUser(auth, 'org.backups.restore.view'))) {
       return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
     }
 

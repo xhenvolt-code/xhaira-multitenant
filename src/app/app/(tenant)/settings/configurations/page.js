@@ -5,6 +5,8 @@ import { Save, ArrowLeft, Plus } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
+import OrganizationFeesSection from '@/components/settings/OrganizationFeesSection';
+import { ORGANIZATION_FEE_KEYS } from '@/lib/fees/organization-fees.js';
 
 const CATEGORY_LABELS = {
   general: 'General',
@@ -53,6 +55,7 @@ export default function SACCOConfigurationsPage() {
   const [pendingChanges, setPendingChanges] = useState({});
   const [settlementAccounts, setSettlementAccounts] = useState([]);
   const [reconciliationAccounts, setReconciliationAccounts] = useState([]);
+  const [feeIncomeAccounts, setFeeIncomeAccounts] = useState([]);
   const [settlementAccountId, setSettlementAccountId] = useState('');
   const [settlementAccountSaving, setSettlementAccountSaving] = useState(false);
   const [reconciliationAccountId, setReconciliationAccountId] = useState('');
@@ -75,6 +78,7 @@ export default function SACCOConfigurationsPage() {
       setConfigs(configurations);
       setSettlementAccounts(json.settlementAccounts || []);
       setReconciliationAccounts(json.reconciliationAccounts || []);
+      setFeeIncomeAccounts(json.feeIncomeAccounts || []);
       setSettlementAccountId(typeof settlementConfig?.config_value === 'string' ? settlementConfig.config_value : '');
       setReconciliationAccountId(typeof reconciliationConfig?.config_value === 'string' ? reconciliationConfig.config_value : '');
       if (feeConfig?.config_value?.version === 1 && Number.isInteger(feeConfig.config_value.basis_points)) {
@@ -245,6 +249,7 @@ export default function SACCOConfigurationsPage() {
     MARZPAY_SETTLEMENT_ACCOUNT_KEY,
     MARZPAY_RECONCILIATION_ACCOUNT_KEY,
     MARZPAY_COLLECTION_FEE_KEY,
+    ...Object.values(ORGANIZATION_FEE_KEYS),
   ].includes(config.config_key)).reduce((acc, c) => {
     const cat = c.category || 'general';
     if (!acc[cat]) acc[cat] = [];
@@ -412,6 +417,13 @@ export default function SACCOConfigurationsPage() {
         </div>
         {!canManage && <p className="text-xs text-muted-foreground">Only the organization superadmin can change this setting.</p>}
       </section>
+
+      <OrganizationFeesSection
+        configurations={configs}
+        feeIncomeAccounts={feeIncomeAccounts}
+        canManage={canManage}
+        onSaved={fetchConfigs}
+      />
 
       <div className="space-y-6">
         {CATEGORY_ORDER.map(category => {

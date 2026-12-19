@@ -3,6 +3,7 @@
  * POST /api/savings/withdraw  — withdraw from a member account (rule-validated)
  * GET  /api/savings           — list member accounts with balances + behaviors
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { NextResponse }         from 'next/server';
 import { requirePermission }    from '@/lib/permissions.js';
@@ -136,7 +137,7 @@ export async function POST(request) {
       });
     } else {
       // Superadmin can force-bypass rules; others cannot
-      const isSuperAdmin = ['superadmin', 'admin'].includes(perm.auth?.role);
+      const isSuperAdmin = force === true && await canUser(perm.auth, 'finance.savings.force_withdraw');
       result = await savingsWithdraw({
         memberAccountId: member_account_id,
         amount:          amountValue,

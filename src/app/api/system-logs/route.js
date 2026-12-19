@@ -2,6 +2,7 @@
  * GET  /api/system-logs          — list system logs (admin/superadmin only)
  * DELETE /api/system-logs?before — purge old logs (superadmin only)
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
@@ -11,7 +12,7 @@ export async function GET(request) {
   try {
     const auth = await verifyAuth(request);
     if (!auth) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    if (!auth.is_superadmin && auth.role !== 'admin') {
+    if (!(await canUser(auth, 'org.system_logs.view'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -43,7 +44,7 @@ export async function GET(request) {
 export async function DELETE(request) {
   try {
     const auth = await verifyAuth(request);
-    if (!auth || !auth.is_superadmin) {
+    if (!auth || !(await canUser(auth, 'org.system_logs.delete'))) {
       return NextResponse.json({ error: 'Forbidden — superadmin only' }, { status: 403 });
     }
 

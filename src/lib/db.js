@@ -1,6 +1,7 @@
 import pg from 'pg';
 import * as env from './env.js';
 import { getOrganizationContext } from './organization-context.js';
+import { scopeClient } from './xhaira-scoped-client.js';
 
 const { Pool } = pg;
 
@@ -73,14 +74,12 @@ function initializePool() {
       : false,
   });
 
-  // Handle pool errors
+  // An idle client erroring (e.g. Neon closing an idle connection) is normal.
+  // pg already discards that one client. Ending the whole pool here used to
+  // abort other requests' in-flight queries, which getSession() then reported
+  // as "no session" and users were sent to /login.
   pool.on('error', (error) => {
-    console.error('Unexpected error on idle client', error);
-    // Reset pool on error
-    if (pool) {
-      pool.end().catch(() => {});
-      pool = null;
-    }
+    console.warn(`[Database] Idle client error (client discarded): ${error.code || ''} ${error.message}`);
   });
 
   // Handle connection errors
@@ -138,36 +137,19 @@ export function getPool() {
   }
   if (!tenantAwarePool) {
     tenantAwarePool = {
+      // Every statement runs in a transaction scoped to xhaira_runtime and the
+      // request's organization (transaction-local, pooler-safe). See
+      // src/lib/xhaira-scoped-client.js and ROOT_CAUSE_REPORT.md RC-1.
       connect: async () => {
-        const client = await pool.connect();
-        const releaseClient = client.release.bind(client);
         const organizationId = getOrganizationContext() || '';
-
+        const client = await pool.connect();
+        const releaseRaw = client.release.bind(client);
         try {
-          await client.query('SET ROLE xhaira_runtime');
-          await client.query("SELECT set_config('app.organization_id', $1, false)", [organizationId]);
+          return scopeClient(client, { role: 'xhaira_runtime', organizationId, releaseRaw });
         } catch (error) {
-          releaseClient(error);
+          releaseRaw();
           throw error;
         }
-
-        let releasePromise;
-        client.release = (error) => {
-          if (!releasePromise) {
-            releasePromise = (async () => {
-              try {
-                await client.query("SELECT set_config('app.organization_id', '', false)");
-                await client.query('RESET ROLE');
-                releaseClient(error);
-              } catch (resetError) {
-                releaseClient(resetError);
-              }
-            })();
-          }
-          return releasePromise;
-        };
-
-        return client;
       },
       query: async (...args) => {
         const client = await tenantAwarePool.connect();
@@ -207,30 +189,8 @@ export function getPlatformPool() {
     platformAwarePool = {
       connect: async () => {
         const client = await pool.connect();
-        const releaseClient = client.release.bind(client);
-        try {
-          await client.query('SET ROLE xhaira_platform_runtime');
-          await client.query("SELECT set_config('app.organization_id', '', false)");
-        } catch (error) {
-          releaseClient(error);
-          throw error;
-        }
-        let releasePromise;
-        client.release = (error) => {
-          if (!releasePromise) {
-            releasePromise = (async () => {
-              try {
-                await client.query("SELECT set_config('app.organization_id', '', false)");
-                await client.query('RESET ROLE');
-                releaseClient(error);
-              } catch (resetError) {
-                releaseClient(resetError);
-              }
-            })();
-          }
-          return releasePromise;
-        };
-        return client;
+        const releaseRaw = client.release.bind(client);
+        return scopeClient(client, { role: 'xhaira_platform_runtime', organizationId: '', releaseRaw });
       },
       query: async (...args) => {
         const client = await platformAwarePool.connect();

@@ -1,11 +1,35 @@
 import { NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/auth-utils.js';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { verifyAuth } from '@/lib/auth-utils.js';
 import { getPool } from '@/lib/db.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
+// Browsers fetch <link rel="manifest"> WITHOUT cookies (Next only adds
+// crossOrigin="use-credentials" on Vercel preview deployments), so in
+// production this route never saw the session and answered 401 on every /app
+// page load: the flood of "[Auth] No session cookie found" lines, and a broken
+// install prompt. Without a session we now serve the standard Xhaira manifest.
+const GENERIC_HEADERS = {
+  'Content-Type': 'application/manifest+json; charset=utf-8',
+  'Cache-Control': 'no-store, max-age=0', // same URL serves per-organization content
+};
+
+async function genericManifest() {
+  const file = await readFile(path.join(process.cwd(), 'public', 'manifest.json'), 'utf8');
+  return new NextResponse(file, { status: 200, headers: GENERIC_HEADERS });
+}
+
 export async function GET(request) {
+  let auth;
   try {
-    const auth = await requireAuth(request);
+    auth = await verifyAuth(request);
+  } catch {
+    auth = null; // session check unavailable: the generic manifest is fine
+  }
+  if (!auth) return genericManifest();
+
+  try {
     const organization = await runWithOrganizationContext(auth.organizationId, async () => {
       const result = await getPool().query(
         `SELECT o.slug AS organization_code, COALESCE(cb.logo_url, '') AS logo_url
@@ -55,8 +79,8 @@ export async function GET(request) {
         'Cache-Control': 'no-store, max-age=0',
       },
     });
-  } catch (error) {
-    const status = error.status || (error.message === 'Unauthorized' ? 401 : 500);
-    return NextResponse.json({ error: 'Unable to load organization app identity' }, { status });
+  } catch {
+    // Organization branding unavailable: the standard Xhaira manifest still works.
+    return genericManifest();
   }
 }

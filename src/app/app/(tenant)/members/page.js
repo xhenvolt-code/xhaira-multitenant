@@ -22,7 +22,7 @@ const STATUS_STYLES = {
 
 export default function MembersPage() {
   const { rememberMembers, forgetMember } = useMembersData();
-  const { user } = usePermissions();
+  const { user, hasPermission } = usePermissions();
   const organizationId = user?.organizationId || '';
   const userId = user?.id || '';
   const identityKey = `${organizationId}:${userId}`;
@@ -125,6 +125,9 @@ export default function MembersPage() {
       setGroups([]);
       setLoadedIdentityKey('');
     }
+    // Wait until the session identity is known; fetching first and again
+    // when it arrives doubled every page load (ROOT_CAUSE_REPORT.md RC-11).
+    if (!organizationId || !userId) return undefined;
     if (activeView === 'members') fetchMembers();
     else fetchGroups();
     return () => { membersRequestId.current += 1; };
@@ -160,9 +163,9 @@ export default function MembersPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Users className="w-6 h-6 text-blue-500" />
@@ -170,14 +173,14 @@ export default function MembersPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Manage cooperative members and groups separately</p>
         </div>
-        <div className="flex items-center gap-2">
-          {activeView === 'members' && <Link href="/app/members/trash" className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {activeView === 'members' && hasPermission('members.trash.view') && <Link href="/app/members/trash" className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40 sm:flex-none">
             <Trash2 className="h-4 w-4" /> Trash
           </Link>}
-          <button onClick={() => setShowForm(!showForm)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+          {(activeView !== 'members' || hasPermission('members.member.create')) && <button onClick={() => setShowForm(!showForm)}
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 sm:flex-none">
             <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : activeView === 'members' ? 'New Member' : 'New Group'}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -346,7 +349,7 @@ export default function MembersPage() {
                       {m.joined_at ? new Date(m.joined_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
+                      {hasPermission('members.member.trash') && <button
                         type="button"
                         onClick={() => deleteMember(m)}
                         disabled={deletingMemberId === m.id}
@@ -356,7 +359,7 @@ export default function MembersPage() {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         {deletingMemberId === m.id ? 'Moving…' : 'Delete'}
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}

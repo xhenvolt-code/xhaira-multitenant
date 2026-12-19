@@ -3,6 +3,7 @@
  * POST /api/org/approvals - Submit an approval request with authority routing
  * PUT /api/org/approvals - Resolve (approve/reject) if caller has sufficient authority
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
@@ -130,7 +131,7 @@ export async function PUT(request) {
     );
     const userRank = userAuth.rows[0]?.max_rank || 0;
 
-    if (userRank < approval.rows[0].required_authority_rank && auth.role !== 'superadmin') {
+    if (userRank < approval.rows[0].required_authority_rank && !(await canUser(auth, 'org.approvals.override'))) {
       return NextResponse.json({
         success: false,
         error: `Insufficient authority. Required: ${approval.rows[0].required_authority_rank}, yours: ${userRank}`,

@@ -1,4 +1,5 @@
 import { getPool } from '../db.js';
+import { chargesWithOrganizationFee, organizationFeeMetadata, postOrganizationFee } from '../fees/organization-fee-ledger.js';
 
 const COMPLETED_PROVIDER_STATES = new Set(['completed', 'successful', 'success']);
 
@@ -98,17 +99,20 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
             provider_amount_minor: providerTransaction.amountMinor ?? null,
             provider_currency: providerTransaction.currency ?? null,
             provider_fee_minor: providerTransaction.feeMinor ?? null,
+            ...(organizationTransaction ? {} : organizationFeeMetadata(intent.fee_calculation)),
           }),
           intent.metadata?.reason || 'Mobile money withdrawal',
           intent.metadata?.depositor_name || null,
           intent.metadata?.receiver_name || null,
           Number(intent.amount_minor),
+          chargesWithOrganizationFee(
           Number.isSafeInteger(Number(intent.fee_calculation?.transactionChargesMinor))
             ? Number(intent.fee_calculation.transactionChargesMinor)
             : Number.isSafeInteger(providerTransaction.feeMinor) && providerTransaction.feeMinor >= 0
               ? providerTransaction.feeMinor
               : Number.isSafeInteger(Number(intent.provider_fee_minor)) && intent.provider_fee_confirmed
                 ? Number(intent.provider_fee_minor) : null,
+            organizationTransaction ? null : intent.fee_calculation),
           intent.created_by,
         ]
       );
@@ -168,6 +172,14 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
            VALUES ($1, $2, 'UGX', 'adjustment', $3, $4, CURRENT_DATE, $5)`,
           [intent.settlement_account_id, -amount, transactionId, 'MarzPay disbursement settlement', intent.created_by]
         );
+        // Organization withdrawal fee fixed when the withdrawal was requested.
+        await postOrganizationFee(client, {
+          direction: 'withdrawal', memberAccountId: intent.member_account_id,
+          feeMinor: Number(intent.fee_calculation?.organization_fee_minor || 0),
+          incomeAccountId: intent.fee_calculation?.organization_fee_income_account_id || null,
+          parentTransactionId: transactionId, reference: intent.provider_reference,
+          userId: intent.created_by, calculation: intent.fee_calculation, paymentMethod: 'mobile_money',
+        });
       }
       await client.query(
         `UPDATE payment_intents

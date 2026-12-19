@@ -19,6 +19,7 @@
  * - 409: Email already exists
  * - 500: Server error
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { NextResponse } from 'next/server';
 import { assertAuthorityOver, requirePermission } from '@/lib/permissions.js';
@@ -86,7 +87,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Select an active role belonging to this organization' }, { status: 400 });
     }
 
-    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && auth.role !== 'superadmin')) {
+    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged')))) {
       await logAuthEvent({
         action: 'USER_CREATE_ADMIN_BLOCKED',
         created_by: auth.userId,

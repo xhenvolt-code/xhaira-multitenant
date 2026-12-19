@@ -2,6 +2,7 @@ import { getPool } from '@/lib/db.js';
 import { collectMarzpayMoney, getMarzpayCollection, isMarzpayConfigured, judgeMarzpayCollection } from '@/lib/payments/marzpay.js';
 import { getMarzpayCollectionFeeBasisPoints, getMarzpaySettlementAccount } from '@/lib/payments/settlement-account.js';
 import { syncMobileMoneyDisbursement } from '@/lib/payment-disbursement-service.js';
+import { chargesWithOrganizationFee, feeCalculationFor, loadOrganizationFeeSetup, organizationFeeMetadata, postOrganizationFee } from '@/lib/fees/organization-fee-ledger.js';
 
 const OPEN_STATUSES = ['created', 'processing', 'review'];
 
@@ -253,6 +254,12 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
       return { status: current.status, settled: false, error: null };
     }
 
+    // Organization deposit fee (member deposits only), after the MarzPay fee.
+    const feeSetup = current.organization_account_id ? null : await loadOrganizationFeeSetup(client, 'deposit');
+    const feeCalculation = feeCalculationFor(feeSetup, {
+      direction: 'deposit', amountMinor: verdict.ledgerAmountMinor,
+      marzpayFeeMinor: Number.isSafeInteger(verdict.providerFeeMinor) ? verdict.providerFeeMinor : 0,
+    });
     const transactionMetadata = {
       provider: 'marzpay',
       provider_uuid: current.provider_uuid,
@@ -265,6 +272,7 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
       provider_fee_minor: verdict.providerFeeMinor,
       fee_bearer: verdict.providerFeeMinor > 0 ? 'payer' : null,
       ledger_amount_minor: verdict.ledgerAmountMinor,
+      ...organizationFeeMetadata(feeCalculation),
       ...(current.organization_account_id ? {
         transaction_scope: 'organization',
         transaction_type: 'deposit',
@@ -296,9 +304,9 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
        VALUES ($1, 'deposit', $2, $3::jsonb, $4, $5, $6, $7, $8, $9) RETURNING id`,
       ['MarzPay mobile money collection', current.provider_reference, JSON.stringify(transactionMetadata), current.metadata?.reason || 'Mobile money deposit', current.metadata?.depositor_name || null,
         current.metadata?.receiver_name || null, Number(current.amount_minor),
-        Number.isSafeInteger(Number(current.fee_calculation?.transactionChargesMinor))
+        chargesWithOrganizationFee(Number.isSafeInteger(Number(current.fee_calculation?.transactionChargesMinor))
           ? Number(current.fee_calculation.transactionChargesMinor)
-          : Number.isSafeInteger(verdict.providerFeeMinor) ? verdict.providerFeeMinor : null,
+          : Number.isSafeInteger(verdict.providerFeeMinor) ? verdict.providerFeeMinor : null, feeCalculation),
         current.created_by]
       );
     const transactionId = transaction.rows[0].id;
@@ -341,6 +349,12 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
          VALUES ($1, $2, 'UGX', 'payment', $3, $4, CURRENT_DATE, $5)`,
         [current.settlement_account_id, amount, transactionId, 'MarzPay collection settlement', current.created_by]
       );
+      await postOrganizationFee(client, {
+        direction: 'deposit', memberAccountId: current.member_account_id,
+        feeMinor: feeCalculation.organization_fee_minor, incomeAccountId: feeSetup?.incomeAccountId,
+        parentTransactionId: transactionId, reference: current.provider_reference,
+        userId: current.created_by, calculation: feeCalculation, paymentMethod: 'mobile_money',
+      });
     }
     await client.query(
       `UPDATE payment_intents

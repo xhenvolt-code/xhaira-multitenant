@@ -2,6 +2,7 @@
  * PUT /api/approvals/[id] - Approve or reject an approval request
  * GET /api/approvals/[id] - Get approval request details
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { getUserHierarchyLevel } from '@/lib/permissions.js';
@@ -38,7 +39,7 @@ export async function GET(request, { params }) {
 
     // Only allow the requester or someone with higher authority to view
     const req = result.rows[0];
-    if (req.requester_user_id !== auth.userId && auth.role !== 'superadmin') {
+    if (req.requester_user_id !== auth.userId && !(await canUser(auth, 'org.approvals.override'))) {
       const [myLevel, requesterLevel] = await withOrganizationRbac(auth, () => Promise.all([
         getUserHierarchyLevel(auth.userId),
         getUserHierarchyLevel(req.requester_user_id),
@@ -96,7 +97,7 @@ export async function PUT(request, { params }) {
     }
 
     // Verify authority: approver must have higher authority than requester
-    if (auth.role !== 'superadmin') {
+    if (!(await canUser(auth, 'org.approvals.override'))) {
       const [approverLevel, requesterLevel] = await withOrganizationRbac(auth, () => Promise.all([
         getUserHierarchyLevel(auth.userId),
         getUserHierarchyLevel(approvalReq.requester_user_id),

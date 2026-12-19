@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
@@ -64,7 +65,7 @@ export async function POST(request) {
   try {
     const { auth } = perm;
     if (!auth.organizationId) return NextResponse.json({ success: false, error: 'Organization context required' }, { status: 400 });
-    if (auth.role !== 'superadmin' && auth.role !== 'admin') {
+    if (!(await canUser(auth, 'finance.ledger.manual_entry'))) {
       return NextResponse.json({ success: false, error: 'Admin access required for manual ledger entries' }, { status: 403 });
     }
 

@@ -6,10 +6,13 @@
 
 import { NextResponse } from 'next/server.js';
 import { cookies } from 'next/headers.js';
-import { getSession } from '@/lib/session.js';
+import { getSession, isSessionUnavailable } from '@/lib/session.js';
+import { isDatabaseConnectionError } from '@/lib/db.js';
+import { logEvent } from '@/lib/xhaira-log.js';
 import { logRouteAccess, extractRequestMetadata } from '@/lib/audit.js';
 import { query } from '@/lib/db.js';
-import { getUserPermissions, getUserHierarchyLevel, getUserAuthorityLevel } from '@/lib/permissions.js';
+import { getUserPermissions, getUserHierarchyLevel, getUserAuthorityLevel, getEffectivePermissions } from '@/lib/permissions.js';
+import { serializeEffective } from '@/lib/authz/can.js';
 import { enterOrganizationContext, runWithOrganizationContext } from '@/lib/organization-context.js';
 
 export async function GET(request) {
@@ -92,7 +95,7 @@ export async function GET(request) {
     }
 
     const user = userResult.rows[0];
-    const isSuperadmin = user.role === 'superadmin';
+    let isSuperadmin = user.role === 'superadmin';
 
     // Fetch RBAC roles for the user
     let rbacRoles = [];
@@ -111,6 +114,7 @@ export async function GET(request) {
 
     // Fetch permissions using cached system
     let permissions = [];
+    let permissionAccess = { scopes: {}, denies: [], isSuperadmin, departmentId: null };
     let hierarchyLevel = 5;
     let authorityLevel = user.authority_level ?? 10;
     if (isSuperadmin) {
@@ -118,11 +122,19 @@ export async function GET(request) {
       hierarchyLevel = 1;
       authorityLevel = 100;
     } else {
-      [permissions, hierarchyLevel, authorityLevel] = await Promise.all([
+      let effective;
+      [permissions, hierarchyLevel, authorityLevel, effective] = await Promise.all([
         runWithOrganizationContext(session.organizationId, () => getUserPermissions(user.id)),
         runWithOrganizationContext(session.organizationId, () => getUserHierarchyLevel(user.id)),
         runWithOrganizationContext(session.organizationId, () => getUserAuthorityLevel(user.id)),
+        runWithOrganizationContext(session.organizationId, () => getEffectivePermissions(user.id)),
       ]);
+      // A role flagged is_superadmin (migration 1004) is superadmin too.
+      if (effective.isSuperadmin) {
+        isSuperadmin = true;
+        permissions = ['*'];
+      }
+      permissionAccess = serializeEffective(effective);
     }
 
     // Count pending approval requests for this user (if they have authority)
@@ -177,6 +189,8 @@ export async function GET(request) {
           is_superadmin: isSuperadmin,
           roles: rbacRoles.length > 0 ? rbacRoles : [user.role],
           permissions: permissions,
+          // { scopes: { key: 'own'|'department'|'organization' }, denies, isSuperadmin } for useCan()
+          permission_access: permissionAccess,
           hierarchy_level: hierarchyLevel,
           authority_level: authorityLevel,
           first_login_completed: user.first_login_completed ?? true,
@@ -190,10 +204,17 @@ export async function GET(request) {
       }
     );
   } catch (error) {
-    console.error('Get user error:', error);
+    // 503 = "couldn't check, retry"; the client must not treat it as logged out.
+    if (isSessionUnavailable(error) || isDatabaseConnectionError(error)) {
+      return NextResponse.json(
+        { error: 'Service temporarily unavailable. Please retry.', code: 'SESSION_UNAVAILABLE' },
+        { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '2' } }
+      );
+    }
+    logEvent('error', 'auth.me_failed', { message: error.message });
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

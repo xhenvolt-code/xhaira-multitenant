@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { ArrowLeft, RefreshCw, RotateCcw, Trash2, Users } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { confirmDangerous } from '@/lib/confirm';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 export default function MemberTrashPage() {
+  const { hasPermission } = usePermissions();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,8 +107,8 @@ export default function MemberTrashPage() {
                   <td className="px-4 py-3 text-muted-foreground">{member.account_count || 0}</td>
                   <td className="px-4 py-3 text-muted-foreground">{member.trashed_at ? new Date(member.trashed_at).toLocaleString() : '—'}</td>
                   <td className="px-4 py-3"><div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => restoreMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/40 disabled:opacity-50"><RotateCcw className="h-3.5 w-3.5" /> Restore</button>
-                    <button type="button" onClick={() => purgeMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/30"><Trash2 className="h-3.5 w-3.5" /> Purge</button>
+                    {hasPermission('members.member.restore') && <button type="button" onClick={() => restoreMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/40 disabled:opacity-50"><RotateCcw className="h-3.5 w-3.5" /> Restore</button>}
+                    {hasPermission('members.member.purge') && <button type="button" onClick={() => purgeMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/30"><Trash2 className="h-3.5 w-3.5" /> Purge</button>}
                   </div></td>
                 </tr>
               ))}</tbody>

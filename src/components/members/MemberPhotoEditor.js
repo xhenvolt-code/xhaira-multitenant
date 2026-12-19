@@ -18,11 +18,13 @@ export function MemberAvatar(props) {
   return <Avatar {...props} />;
 }
 
-export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoChange, compact = false, showAvatar = true }) {
+export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoChange, onEditedPhoto, compact = false, showAvatar = true, canCapture = true, canUpload = true, canDelete = true }) {
   const cameraInput = useRef(null);
   const fileInput = useRef(null);
   const canvasRef = useRef(null);
   const [file, setFile] = useState(null);
+  // camera or file: the server checks members.photo.capture or members.photo.upload.
+  const [source, setSource] = useState('file');
   const [previewUrl, setPreviewUrl] = useState('');
   const [zoom, setZoom] = useState(1);
   const [horizontal, setHorizontal] = useState(0);
@@ -111,9 +113,15 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
     try {
       const blob = await new Promise((resolve) => canvasRef.current.toBlob(resolve, 'image/jpeg', 0.92));
       if (!blob) throw new Error('Could not prepare the edited image');
+      if (!memberId && onEditedPhoto) {
+        onEditedPhoto(blob, source);
+        setFile(null);
+        setMessage('Edited photo ready. It will upload when the member is registered.');
+        return;
+      }
       const form = new FormData();
       form.set('file', blob, 'member-photo.jpg');
-      const response = await fetchWithAuth(`/api/members/${memberId}/photo`, { method: 'POST', body: form });
+      const response = await fetchWithAuth(`/api/members/${memberId}/photo?source=${source}`, { method: 'POST', body: form });
       const result = await response.json();
       if (!response._ok || !result.success) throw new Error(result.error || 'Photo upload failed');
       onPhotoChange?.(`${result.photo_url}?v=${Date.now()}`);
@@ -129,6 +137,11 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
   async function deletePhoto() {
     if (!photoUrl) return;
     if (typeof window !== 'undefined' && !window.confirm(`Delete ${name || 'this member'}'s photo?`)) return;
+    if (!memberId && onEditedPhoto) {
+      onEditedPhoto(null);
+      setMessage('Selected photo removed.');
+      return;
+    }
     setBusy(true);
     setMessage('Deleting photo…');
     try {
@@ -145,18 +158,18 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex w-full min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
       {showAvatar && <Avatar src={photoUrl} name={name} size={compact ? 'h-12 w-12' : 'h-20 w-20'} />}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => cameraInput.current?.click()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><Camera size={15} />Take photo</button>
-        <button type="button" onClick={() => fileInput.current?.click()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><ImagePlus size={15} />Upload</button>
-        {photoUrl && <button type="button" onClick={deletePhoto} disabled={busy} aria-label="Delete member photo" className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={15} />Delete</button>}
-        <input ref={cameraInput} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={choosePhoto} className="sr-only" />
-        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} className="sr-only" />
+      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+        {canCapture && <button type="button" onClick={() => { setSource('camera'); cameraInput.current?.click(); }} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><Camera size={15} />Take photo</button>}
+        {canUpload && <button type="button" onClick={() => { setSource('file'); fileInput.current?.click(); }} disabled={busy} className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"><ImagePlus size={15} />Choose photo</button>}
+        {photoUrl && canDelete && <button type="button" onClick={deletePhoto} disabled={busy} aria-label="Delete member photo" className="col-span-2 inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 sm:col-span-1"><Trash2 size={15} />Delete</button>}
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" onChange={choosePhoto} className="sr-only" />
+        <input ref={fileInput} type="file" accept="image/*" onChange={choosePhoto} className="sr-only" />
       </div>
 
-      {file && <div role="dialog" aria-modal="true" aria-labelledby="member-photo-editor-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-6">
-        <div className="max-h-[95dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-background p-4 shadow-2xl sm:p-6">
+      {file && <div role="dialog" aria-modal="true" aria-labelledby="member-photo-editor-title" className="fixed inset-0 z-[100] flex items-center justify-center overscroll-contain bg-black/70 p-2 sm:p-6">
+        <div className="max-h-[96dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:p-6">
           <div className="flex items-start justify-between gap-3"><div><h2 id="member-photo-editor-title" className="text-lg font-semibold text-foreground">Edit member photo</h2><p className="mt-1 text-sm text-muted-foreground">Adjust the square crop. The edited image is created on this device before upload.</p></div><button type="button" onClick={closeEditor} disabled={busy} aria-label="Close photo editor" className="rounded-lg p-2 text-muted-foreground hover:bg-muted disabled:opacity-50"><X size={18}/></button></div>
           <canvas ref={canvasRef} aria-label="Edited photo preview" className="mx-auto mt-4 block aspect-square w-full max-w-[320px] rounded-xl bg-muted object-cover" />
           <div className="mt-5 space-y-4">
@@ -168,7 +181,7 @@ export default function MemberPhotoEditor({ memberId, name, photoUrl, onPhotoCha
             <label className="grid gap-2 text-sm text-foreground"><span className="flex items-center gap-2"><Contrast size={15}/>Contrast</span><input type="range" min="50" max="150" value={contrast} onChange={(event) => setContrast(Number(event.target.value))}/></label>
           </div>
           {message && <p role="status" className="mt-3 text-sm text-muted-foreground">{message}</p>}
-          <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={closeEditor} disabled={busy} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground">Cancel</button><button type="button" onClick={savePhoto} disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? 'Saving…' : 'Save photo'}</button></div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={closeEditor} disabled={busy} className="min-h-11 touch-manipulation rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground">Cancel</button><button type="button" onClick={savePhoto} disabled={busy} className="min-h-11 touch-manipulation rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? 'Saving…' : 'Save photo'}</button></div>
         </div>
       </div>}
       {!file && message && <span role="status" className="text-xs text-muted-foreground">{message}</span>}

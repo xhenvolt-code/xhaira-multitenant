@@ -45,6 +45,15 @@ function hasMustResetCookie(request: NextRequest): boolean {
   return request.cookies.get('xhaira_must_reset')?.value === '1';
 }
 
+/**
+ * '/app' must match '/app' and '/app/…' only. A bare startsWith('/app') also
+ * matched '/apple-touch-icon.png', so iOS home-screen icons were redirected
+ * to /login.
+ */
+export function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'));
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSessionCookie = !!getSessionCookie(request);
@@ -66,7 +75,7 @@ export function middleware(request: NextRequest) {
   // ── PROTECTED ROUTES ─────────────────────────────────────────────────────
   // Only gate on cookie PRESENCE. Full session validation happens in the
   // server component layout (getCurrentUser) and in API route handlers.
-  const isProtected = PROTECTED_PREFIXES.some(p => pathname.startsWith(p));
+  const isProtected = isProtectedPath(pathname);
   if (isProtected && !hasSessionCookie) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', pathname);
@@ -90,6 +99,8 @@ export function middleware(request: NextRequest) {
  */
 export const config = {
   matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico|public).*)',
+    // Skip API routes, Next internals and any file with an extension (icons,
+    // manifest.json, images): those never need a session check.
+    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)',
   ],
 };

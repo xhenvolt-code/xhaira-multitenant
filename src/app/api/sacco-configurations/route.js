@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { getPool, query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
 import {
@@ -7,6 +8,9 @@ import {
   MARZPAY_SETTLEMENT_ACCOUNT_KEY,
 } from '@/lib/payments/settlement-account.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
+import { normalizeFeeRule, ORGANIZATION_FEE_KEYS } from '@/lib/fees/organization-fees.js';
+
+const ORGANIZATION_FEE_RULE_KEYS = [ORGANIZATION_FEE_KEYS.deposit, ORGANIZATION_FEE_KEYS.withdrawal];
 
 // GET /api/sacco-configurations — List all SACCO configuration toggles
 export async function GET(request) {
@@ -25,7 +29,7 @@ export async function GET(request) {
     }
 
     const result = await runWithOrganizationContext(perm.auth.organizationId, async () => {
-      const [configurations, settlementAccounts, reconciliationAccounts] = await Promise.all([
+      const [configurations, settlementAccounts, reconciliationAccounts, feeIncomeAccounts] = await Promise.all([
         query(sql, params),
         query(
           `SELECT id, name, type, currency
@@ -45,15 +49,25 @@ export async function GET(request) {
             ORDER BY name`,
           [perm.auth.organizationId]
         ),
+        query(
+          `SELECT id, name, type, currency
+             FROM accounts
+            WHERE organization_id = $1 AND type IN ('system', 'internal')
+              AND currency = 'UGX' AND is_active = true
+              AND status = 'active'
+            ORDER BY name`,
+          [perm.auth.organizationId]
+        ),
       ]);
-      return { configurations, settlementAccounts, reconciliationAccounts };
+      return { configurations, settlementAccounts, reconciliationAccounts, feeIncomeAccounts };
     });
     return NextResponse.json({
       success: true,
       data: result.configurations.rows,
       settlementAccounts: result.settlementAccounts.rows,
       reconciliationAccounts: result.reconciliationAccounts.rows,
-      canManage: perm.auth.role === 'superadmin',
+      feeIncomeAccounts: result.feeIncomeAccounts.rows,
+      canManage: await canUser(perm.auth, 'org.settings.sacco.manage'),
     });
   } catch (error) {
     console.error('[Config] GET error:', error.message);
@@ -66,7 +80,7 @@ export async function POST(request) {
   try {
     const perm = await requirePermission(request, 'finance.manage');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') {
+    if (!(await canUser(perm.auth, 'org.settings.sacco.manage'))) {
       return NextResponse.json({ success: false, error: 'Only the organization administrator can change SACCO settings' }, { status: 403 });
     }
     const { auth } = perm;
@@ -89,6 +103,20 @@ export async function POST(request) {
       if (typeof config_value !== 'string' || (config_value !== '' &&
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config_value))) {
         return NextResponse.json({ success: false, error: 'Select a valid organization reconciliation account' }, { status: 400 });
+      }
+      normalizedConfigValue = config_value;
+    }
+    if (ORGANIZATION_FEE_RULE_KEYS.includes(config_key)) {
+      try {
+        normalizedConfigValue = normalizeFeeRule(config_value);
+      } catch (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+    }
+    if (config_key === ORGANIZATION_FEE_KEYS.incomeAccount) {
+      if (typeof config_value !== 'string' || (config_value !== '' &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config_value))) {
+        return NextResponse.json({ success: false, error: 'Fee income account must be an account id' }, { status: 400 });
       }
       normalizedConfigValue = config_value;
     }
@@ -184,6 +212,43 @@ export async function POST(request) {
         );
         if (!account.rows[0]) {
           throw Object.assign(new Error('Reconciliation account must be an active UGX system account belonging to your organization'), { status: 400 });
+        }
+      }
+      if (config_key === ORGANIZATION_FEE_KEYS.incomeAccount) {
+        if (normalizedConfigValue) {
+          const account = await client.query(
+            `SELECT id FROM accounts
+              WHERE id = $1 AND organization_id = $2
+                AND type IN ('system', 'internal') AND currency = 'UGX'
+                AND is_active = true AND status = 'active'`,
+            [normalizedConfigValue, auth.organizationId]
+          );
+          if (!account.rows[0]) {
+            throw Object.assign(new Error('Fee income account must be an active UGX system or internal account belonging to your organization'), { status: 400 });
+          }
+        } else {
+          const enabled = await client.query(
+            `SELECT 1 FROM sacco_configurations
+              WHERE organization_id = $1 AND config_key = ANY($2::text[])
+                AND (config_value->>'enabled')::boolean IS TRUE`,
+            [auth.organizationId, ORGANIZATION_FEE_RULE_KEYS]
+          );
+          if (enabled.rows[0]) {
+            throw Object.assign(new Error('Switch off deposit and withdrawal fees before removing the fee income account'), { status: 400 });
+          }
+        }
+      }
+      if (ORGANIZATION_FEE_RULE_KEYS.includes(config_key) && normalizedConfigValue.enabled) {
+        const income = await client.query(
+          `SELECT a.id FROM sacco_configurations c
+             JOIN accounts a ON a.id::text = c.config_value #>> '{}' AND a.organization_id = c.organization_id
+            WHERE c.organization_id = $1 AND c.config_key = $2
+              AND a.type IN ('system', 'internal') AND a.currency = 'UGX'
+              AND a.is_active = true AND a.status = 'active'`,
+          [auth.organizationId, ORGANIZATION_FEE_KEYS.incomeAccount]
+        );
+        if (!income.rows[0]) {
+          throw Object.assign(new Error('Choose the account that receives organization fees before switching a fee on'), { status: 400 });
         }
       }
       const actor = await client.query('SELECT organization_id FROM users WHERE id = $1', [auth.userId]);

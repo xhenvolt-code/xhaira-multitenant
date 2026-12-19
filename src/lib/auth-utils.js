@@ -6,7 +6,8 @@
  */
 
 import { cookies } from 'next/headers.js';
-import { getSession } from './session.js';
+import { getSession, isSessionUnavailable, SessionUnavailableError } from './session.js';
+import { logEvent, sessionRef, requestIdFrom, clientKindFrom } from './xhaira-log.js';
 import { getUserScopeInfo } from './permissions.js';
 import { enterOrganizationContext, runWithOrganizationContext } from './organization-context.js';
 
@@ -17,25 +18,33 @@ import { enterOrganizationContext, runWithOrganizationContext } from './organiza
  * @returns {Promise<{userId: string, email: string, role: string, is_superadmin: boolean} | null>}
  */
 export async function verifyAuth(request) {
+  const logFields = {
+    requestId: requestIdFrom(request),
+    path: safePath(request),
+    client: clientKindFrom(request),
+  };
   try {
-    const cookieStore = await cookies();
-    const sessionId = cookieStore.get('xhaira_session')?.value;
+    const credential = await getSessionCredential(request);
 
-    if (!sessionId) {
-      console.warn('[Auth] No session cookie found');
+    if (!credential) {
+      // Normal for public pages and logged-out visitors: info, not a warning.
+      logEvent('info', 'auth.no_credential', logFields);
       return null;
     }
 
-    const session = await getSession(sessionId);
+    const session = await getSession(credential.sessionId);
     if (!session) {
-      console.warn('[Auth] Session invalid or expired:', sessionId);
+      // getSession already logged the reason (without the session id).
+      logEvent('info', 'auth.unauthenticated', { ...logFields, sessionRef: sessionRef(credential.sessionId) });
       return null;
     }
 
     enterOrganizationContext(session.organizationId);
 
     const isSuperadmin = session.user.role === 'superadmin';
-    // Fetch data scope (non-blocking, default to GLOBAL for superadmin)
+    // Superadmin is GLOBAL. Everyone else gets the scope from their roles
+    // (getUserScopeInfo already degrades to 'OWN'). Should it ever throw, fail
+    // closed with 503 rather than keep the GLOBAL default above.
     let dataScope = 'GLOBAL';
     let departmentId = null;
     if (!isSuperadmin) {
@@ -46,7 +55,10 @@ export async function verifyAuth(request) {
         );
         dataScope = scopeInfo.dataScope;
         departmentId = scopeInfo.departmentId;
-      } catch { /* non-fatal */ }
+      } catch (error) {
+        logEvent('error', 'auth.scope_unavailable', { ...logFields, userId: session.userId, organizationId: session.organizationId, message: error.message });
+        throw new SessionUnavailableError(error);
+      }
     }
 
     return {
@@ -61,7 +73,29 @@ export async function verifyAuth(request) {
       departmentId,
     };
   } catch (error) {
-    console.error('[Auth] Verification failed:', error.message);
+    // "Couldn't check" must not look like "logged out": rethrow so routes
+    // answer 503 (error.status) and clients retry instead of redirecting.
+    if (isSessionUnavailable(error)) throw error;
+    logEvent('error', 'auth.verify_failed', { ...logFields, message: error.message });
+    return null;
+  }
+}
+
+/**
+ * Where the session credential comes from. Today: the HttpOnly web cookie.
+ * The Xhaira Android app (Phase 6) will add a Bearer token source here, so
+ * every route keeps calling verifyAuth/requireAuth unchanged.
+ */
+export async function getSessionCredential(_request) {
+  const cookieStore = await cookies();
+  const sessionId = cookieStore.get('xhaira_session')?.value;
+  return sessionId ? { type: 'cookie', sessionId } : null;
+}
+
+function safePath(request) {
+  try {
+    return request?.url ? new URL(request.url).pathname : null;
+  } catch {
     return null;
   }
 }

@@ -19,11 +19,42 @@ async function getMember(organizationId, id) {
   return result.rows[0] || null;
 }
 
+/**
+ * Photo writes: members.photo.capture (camera) / members.photo.upload (file) /
+ * members.photo.delete. The legacy rule is kept so nobody loses access:
+ * loans.manage holders may still change photos of members who have a loan.
+ * `keys` lists the permissions that would allow the action.
+ */
+async function requirePhotoWritePermission(request, keys) {
+  let permission = null;
+  let lastDenied = null;
+  for (const key of keys) {
+    const access = await requirePermission(request, key);
+    if (!(access instanceof NextResponse)) return { permission: access, scopes: ['members'] };
+    if (access.status !== 403) return access;
+    lastDenied = access;
+  }
+  const loans = await requirePermission(request, 'loans.manage');
+  if (!(loans instanceof NextResponse)) permission = loans;
+  else if (loans.status !== 403) return loans;
+  return permission ? { permission, scopes: ['loans'] } : lastDenied;
+}
+
+async function canEditPhotoForScopes(organizationId, memberId, scopes) {
+  if (scopes.includes('members')) return true;
+  if (scopes.includes('loans')) {
+    const loans = await query(
+      'SELECT 1 FROM public.loans WHERE organization_id = $1 AND member_id = $2 LIMIT 1',
+      [organizationId, memberId]
+    );
+    if (loans.rowCount > 0) return true;
+  }
+  return false;
+}
+
 export async function GET(request, { params }) {
   try {
-    let permission = await requirePermission(request, 'members.view');
-    if (permission instanceof NextResponse) permission = await requirePermission(request, 'loans.view');
-    if (permission instanceof NextResponse) permission = await requirePermission(request, 'accounts.view');
+    const permission = await requirePermission(request, 'members.photo.view');
     if (permission instanceof NextResponse) return permission;
     const { id } = await params;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
@@ -42,12 +73,18 @@ export async function GET(request, { params }) {
 export async function POST(request, { params }) {
   let uploaded;
   try {
-    const permission = await requirePermission(request, 'members.manage');
-    if (permission instanceof NextResponse) return permission;
+    // ?source=camera needs members.photo.capture; a chosen file needs members.photo.upload.
+    const source = new URL(request.url).searchParams.get('source') === 'camera' ? 'camera' : 'file';
+    const writeAccess = await requirePhotoWritePermission(request, [source === 'camera' ? 'members.photo.capture' : 'members.photo.upload']);
+    if (writeAccess instanceof NextResponse) return writeAccess;
+    const { permission, scopes } = writeAccess;
     const { id } = await params;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
       const member = await getMember(permission.auth.organizationId, id);
       if (!member) return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404, headers });
+      if (!await canEditPhotoForScopes(permission.auth.organizationId, id, scopes)) {
+        return NextResponse.json({ success: false, error: 'You can only edit photos for members linked to accounts or loans you manage.' }, { status: 403, headers });
+      }
       const file = (await request.formData()).get('file');
       if (!file || typeof file.arrayBuffer !== 'function') return NextResponse.json({ success: false, error: 'Select a photo to upload' }, { status: 400, headers });
       uploaded = await uploadCommunityPrivatePhoto({ file, organizationId: permission.auth.organizationId, folder: `xhaira/${permission.auth.organizationId}/members/${id}` });
@@ -75,12 +112,16 @@ export async function POST(request, { params }) {
 
 export async function DELETE(request, { params }) {
   try {
-    const permission = await requirePermission(request, 'members.manage');
-    if (permission instanceof NextResponse) return permission;
+    const writeAccess = await requirePhotoWritePermission(request, ['members.photo.delete']);
+    if (writeAccess instanceof NextResponse) return writeAccess;
+    const { permission, scopes } = writeAccess;
     const { id } = await params;
     return await runWithOrganizationContext(permission.auth.organizationId, async () => {
       const member = await getMember(permission.auth.organizationId, id);
       if (!member) return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404, headers });
+      if (!await canEditPhotoForScopes(permission.auth.organizationId, id, scopes)) {
+        return NextResponse.json({ success: false, error: 'You can only edit photos for members linked to accounts or loans you manage.' }, { status: 403, headers });
+      }
       if (member.photo_public_id) await deleteCommunityPrivatePhoto({ publicId: member.photo_public_id, organizationId: permission.auth.organizationId, accountName: member.photo_cloudinary_account });
       await query(
         `UPDATE public.members

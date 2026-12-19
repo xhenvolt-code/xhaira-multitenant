@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { getPool } from '@/lib/db.js';
 import { hashPassword } from '@/lib/auth.js';
 import { assertAuthorityOver, requirePermission, invalidateAllPermissionCaches } from '@/lib/permissions.js';
@@ -51,7 +52,7 @@ export async function POST(request) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'Selected role was not found in this organization' }, { status: 400 });
     }
-    if (role.name === 'superadmin' || (role.name === 'admin' && auth.role !== 'superadmin')) {
+    if (role.name === 'superadmin' || (role.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged')))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'You cannot assign this role' }, { status: 403 });
     }

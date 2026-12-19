@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
 import { withOrganizationRbac } from '@/lib/rbac-tenant.js';
@@ -18,7 +19,7 @@ export async function GET(request) {
           AND r.name <> 'superadmin'
           AND ($2::boolean OR r.name <> 'admin')
         ORDER BY r.authority_level DESC, r.name`,
-      [auth.organizationId, auth.role === 'superadmin']
+      [auth.organizationId, await canUser(auth, 'org.roles.assign_privileged')]
     ));
     return NextResponse.json({ success: true, data: result.rows });
   } catch (error) {
