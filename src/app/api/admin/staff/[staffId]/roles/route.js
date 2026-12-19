@@ -1,8 +1,8 @@
 /**
-import { isOrganizationSuperadmin } from '@/lib/permissions.js';
-import { canUser } from '@/lib/permissions.js';
  * Organization-scoped staff role assignments.
  */
+import { isOrganizationSuperadmin } from '@/lib/permissions.js';
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { getPool, query } from '@/lib/db.js';
 import { invalidateAllPermissionCaches, requirePermission } from '@/lib/permissions.js';

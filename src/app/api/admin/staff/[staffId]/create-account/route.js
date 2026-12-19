@@ -1,7 +1,7 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * Create a linked user account for an existing organization staff member.
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { getPool } from '@/lib/db.js';
 import { requirePermission, assertAuthorityOver, invalidateAllPermissionCaches } from '@/lib/permissions.js';

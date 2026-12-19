@@ -1,9 +1,9 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * POST /api/savings/deposit   — deposit into a member account (no rule restrictions)
  * POST /api/savings/withdraw  — withdraw from a member account (rule-validated)
  * GET  /api/savings           — list member accounts with balances + behaviors
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { NextResponse }         from 'next/server';
 import { requirePermission }    from '@/lib/permissions.js';

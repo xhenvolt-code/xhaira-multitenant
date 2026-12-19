@@ -1,9 +1,9 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET /api/org/approvals - Get approvals routed by authority hierarchy
  * POST /api/org/approvals - Submit an approval request with authority routing
  * PUT /api/org/approvals - Resolve (approve/reject) if caller has sufficient authority
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';

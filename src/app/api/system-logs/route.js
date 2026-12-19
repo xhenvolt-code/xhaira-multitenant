@@ -1,8 +1,8 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET  /api/system-logs          — list system logs (admin/superadmin only)
  * DELETE /api/system-logs?before — purge old logs (superadmin only)
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';

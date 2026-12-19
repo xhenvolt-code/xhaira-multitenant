@@ -1,5 +1,4 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET /api/presence/status?userId=<uuid>   → single user status
  * GET /api/presence/status                 → all online users (admin only)
  *
@@ -8,6 +7,7 @@ import { canUser } from '@/lib/permissions.js';
  *   away:    NOW() - last_ping between 60s and 5 minutes
  *   offline: NOW() - last_ping > 5 minutes
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/current-user';
 import { query } from '@/lib/db';
@@ -52,7 +52,7 @@ export async function GET(request) {
     }
 
     // All users – only admins can see this
-    if (!(await canUser(user, 'org.presence.view_all'))) {
+    if (!(await canUser({ userId: user.id, organizationId: user.organizationId, role: user.role, status: user.status }, 'org.presence.view_all'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

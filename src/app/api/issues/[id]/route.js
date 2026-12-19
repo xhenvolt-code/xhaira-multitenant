@@ -1,7 +1,7 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET /api/issues/[id]
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { getCurrentUser } from '@/lib/current-user.js';
 import { query } from '@/lib/db.js';

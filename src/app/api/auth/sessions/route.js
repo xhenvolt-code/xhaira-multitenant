@@ -1,8 +1,8 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET  /api/auth/sessions       – list active sessions for current user
  * DELETE /api/auth/sessions/:id – revoke a specific session (admin can revoke any)
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers.js';

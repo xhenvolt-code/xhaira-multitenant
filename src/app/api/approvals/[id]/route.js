@@ -1,8 +1,8 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * PUT /api/approvals/[id] - Approve or reject an approval request
  * GET /api/approvals/[id] - Get approval request details
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { getUserHierarchyLevel } from '@/lib/permissions.js';

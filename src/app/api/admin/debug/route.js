@@ -1,7 +1,7 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * Organization-scoped identity integrity diagnostics for the organization owner.
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';

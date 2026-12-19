@@ -1,11 +1,11 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * API: Auto-log Issues
  * POST /api/issues/auto-log
  * 
  * Frontend sends error details here, backend stores in `issues` table
  * Returns: { success: true, issue_id: uuid }
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { getCurrentUser } from '@/lib/current-user.js';
 import { query } from '@/lib/db.js';

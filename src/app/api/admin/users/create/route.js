@@ -1,5 +1,4 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * POST /api/admin/users/create
  * 
  * Admin-only endpoint for creating new users
@@ -20,6 +19,7 @@ import { canUser } from '@/lib/permissions.js';
  * - 409: Email already exists
  * - 500: Server error
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { NextResponse } from 'next/server';
 import { assertAuthorityOver, requirePermission } from '@/lib/permissions.js';

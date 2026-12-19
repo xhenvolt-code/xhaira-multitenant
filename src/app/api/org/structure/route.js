@@ -1,8 +1,8 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET /api/org/structure - Get full org tree or flat list
  * POST /api/org/structure - Create new org node
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';

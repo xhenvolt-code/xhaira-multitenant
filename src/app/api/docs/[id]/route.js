@@ -1,9 +1,9 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET    /api/docs/[id]   — Get single doc by ID or slug (includes full content)
  * PUT    /api/docs/[id]   — Update doc (superadmin only, auto-versions)
  * DELETE /api/docs/[id]   — Archive doc (superadmin only)
  */
+import { canUser } from '@/lib/permissions.js';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';

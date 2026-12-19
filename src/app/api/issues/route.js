@@ -1,8 +1,8 @@
 /**
-import { canUser } from '@/lib/permissions.js';
  * GET /api/issues
  * Get all issues with filters
  */
+import { canUser } from '@/lib/permissions.js';
 
 import { getCurrentUser } from '@/lib/current-user.js';
 import { query } from '@/lib/db.js';
