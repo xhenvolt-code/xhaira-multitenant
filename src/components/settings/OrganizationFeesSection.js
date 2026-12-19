@@ -144,10 +144,14 @@ function DirectionEditor({ direction, stored, canManage, onSaved }) {
         <div className="space-y-2">
           {form.tiers.map((tier, index) => {
             const last = index === form.tiers.length - 1;
-            const from = index === 0 ? 1 : Number(form.tiers[index - 1].up_to || 0) + 1;
+            // A tier starts right after the previous tier's upper limit.
+            const previousLimit = index === 0 ? 0 : Number(form.tiers[index - 1].up_to);
+            const previousMissing = index > 0 && (form.tiers[index - 1].up_to === '' || !(previousLimit > 0));
             return (
               <div key={index} className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                <span className="w-36 text-muted-foreground">From {money(from)}</span>
+                {previousMissing
+                  ? <span className="w-36 text-amber-600">Set the limit above first</span>
+                  : <span className="w-36 text-muted-foreground">From {money(previousLimit + 1)}</span>}
                 <span>up to</span>
                 <input type="number" min="1" step="1" placeholder={last ? 'no limit' : 'amount'} value={tier.up_to} disabled={disabled}
                   onChange={(e) => updateTier(index, { up_to: e.target.value })} className={`${inputClass} w-36`} />
