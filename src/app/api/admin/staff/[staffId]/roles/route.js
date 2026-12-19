@@ -9,6 +9,7 @@ import { invalidateAllPermissionCaches, requirePermission } from '@/lib/permissi
 import { logRbacEvent, extractRbacMetadata } from '@/lib/rbac-audit.js';
 import { dispatch } from '@/lib/system-events.js';
 import { withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { applyDiff, parseGrantDiff } from '@/lib/authz/grant-diff.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -49,11 +50,20 @@ export async function POST(request, { params }) {
   try { body = await request.json(); } catch {
     return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });
   }
-  const roleIds = body.role_ids ?? body.roleIds ?? [];
+  // Preferred: { add: [roleId], remove: [roleId] } — applied to the roles the
+  // staff member has at that moment, so nothing else changes. Legacy:
+  // { role_ids: [...] } — the full list (kept for older app builds).
+  let roleDiff;
+  try {
+    roleDiff = parseGrantDiff(body);
+  } catch (error) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+  }
+  const roleIds = roleDiff ? [] : (body.role_ids ?? body.roleIds ?? []);
   if (!Array.isArray(roleIds) || roleIds.some((id) => typeof id !== 'string' || !UUID_PATTERN.test(id))) {
     return NextResponse.json({ success: false, error: 'role_ids must be an array of role UUIDs' }, { status: 400 });
   }
-  const uniqueRoleIds = [...new Set(roleIds)];
+  let uniqueRoleIds = [...new Set(roleIds.map((id) => id.toLowerCase()))];
   const client = await withOrganizationRbac(auth, () => getPool().connect());
 
   try {
@@ -67,26 +77,50 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: false, error: 'Staff member not found' }, { status: 404 });
     }
 
+    const previous = await client.query(
+      'SELECT role_id FROM public.staff_roles WHERE staff_id = $1 AND organization_id = $2',
+      [staffId, auth.organizationId]
+    );
+    const previousIds = previous.rows.map((row) => String(row.role_id).toLowerCase());
+    if (roleDiff) uniqueRoleIds = applyDiff(previousIds, roleDiff);
+    const added = uniqueRoleIds.filter((id) => !previousIds.includes(id));
+    const removed = previousIds.filter((id) => !uniqueRoleIds.includes(id));
+    // Only roles being added or removed are checked against the editor's
+    // authority in diff mode; roles the staff member keeps are not re-judged.
+    const checkedIds = new Set(roleDiff ? [...added, ...removed] : uniqueRoleIds);
+
     const targetRoles = uniqueRoleIds.length
       ? await client.query(
-        'SELECT id, name, authority_level FROM public.roles WHERE id = ANY($1::uuid[]) AND organization_id = $2 AND is_active = true',
+        'SELECT id, name, authority_level, is_active FROM public.roles WHERE id = ANY($1::uuid[]) AND organization_id = $2',
         [uniqueRoleIds, auth.organizationId]
       )
       : { rows: [] };
-    if (targetRoles.rows.length !== uniqueRoleIds.length) {
+    // New assignments must be active roles of this organization (kept roles are left as they are).
+    const mustBeActive = roleDiff ? added : uniqueRoleIds;
+    const activeIds = new Set(targetRoles.rows.filter((role) => role.is_active).map((role) => String(role.id).toLowerCase()));
+    if (mustBeActive.some((id) => !activeIds.has(id))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'One or more selected roles are unavailable in this organization' }, { status: 400 });
     }
-    if (targetRoles.rows.some((role) => role.name === 'superadmin')) {
+    if (targetRoles.rows.some((role) => role.name === 'superadmin' && checkedIds.has(String(role.id).toLowerCase()))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'The superadmin role cannot be assigned to staff' }, { status: 403 });
     }
-    if (targetRoles.rows.some((role) => role.name === 'admin') && !(await canUser(auth, 'org.roles.assign_privileged'))) {
+    if (targetRoles.rows.some((role) => role.name === 'admin' && checkedIds.has(String(role.id).toLowerCase())) &&
+        !(await canUser(auth, 'org.roles.assign_privileged'))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'Only the organization superadmin can assign the admin role' }, { status: 403 });
     }
+    // Removed roles: same authority rule as adding them.
+    const removedRoles = removed.length
+      ? (await client.query(
+        'SELECT id, name, authority_level FROM public.roles WHERE id = ANY($1::uuid[]) AND organization_id = $2',
+        [removed, auth.organizationId]
+      )).rows
+      : [];
+    const judgedRoles = [...targetRoles.rows.filter((role) => checkedIds.has(String(role.id).toLowerCase())), ...(roleDiff ? removedRoles : [])];
 
-    if (uniqueRoleIds.length > 0 && !(await isOrganizationSuperadmin(auth))) {
+    if (judgedRoles.length > 0 && !(await isOrganizationSuperadmin(auth))) {
       const authority = await client.query(
         `SELECT COALESCE(MAX(r.authority_level), 0) AS max_authority
            FROM public.users u
@@ -97,21 +131,20 @@ export async function POST(request, { params }) {
         [auth.userId, auth.organizationId]
       );
       const assignerAuthority = Number(authority.rows[0]?.max_authority || 0);
-      if (targetRoles.rows.some((role) => Number(role.authority_level || 0) >= assignerAuthority)) {
+      if (judgedRoles.some((role) => Number(role.authority_level || 0) >= assignerAuthority)) {
         await client.query('ROLLBACK');
-        return NextResponse.json({ success: false, error: 'You cannot assign a role at or above your authority level' }, { status: 403 });
+        return NextResponse.json({ success: false, error: 'You cannot assign or remove a role at or above your authority level' }, { status: 403 });
       }
     }
 
-    const previous = await client.query(
-      'SELECT role_id FROM public.staff_roles WHERE staff_id = $1 AND organization_id = $2',
-      [staffId, auth.organizationId]
-    );
-    await client.query(
-      'DELETE FROM public.staff_roles WHERE staff_id = $1 AND organization_id = $2',
-      [staffId, auth.organizationId]
-    );
-    for (const roleId of uniqueRoleIds) {
+    // Touch only what changed: kept roles keep their assigned_by / assigned_at.
+    if (removed.length > 0) {
+      await client.query(
+        'DELETE FROM public.staff_roles WHERE staff_id = $1 AND organization_id = $2 AND role_id = ANY($3::uuid[])',
+        [staffId, auth.organizationId, removed]
+      );
+    }
+    for (const roleId of added) {
       await client.query(
         `INSERT INTO public.staff_roles (staff_id, role_id, assigned_by, organization_id)
          VALUES ($1, $2, $3, $4)
@@ -120,7 +153,10 @@ export async function POST(request, { params }) {
       );
     }
 
-    const primaryRole = targetRoles.rows.find((role) => role.id === uniqueRoleIds[0]);
+    // Keep the current primary role if the staff member still has it.
+    const currentPrimary = String(staffResult.rows[0].role_id || '').toLowerCase();
+    const primaryId = roleDiff && uniqueRoleIds.includes(currentPrimary) ? currentPrimary : uniqueRoleIds[0];
+    const primaryRole = targetRoles.rows.find((role) => String(role.id).toLowerCase() === primaryId);
     await client.query(
       'UPDATE public.staff SET role_id = $1, updated_at = NOW() WHERE id = $2 AND organization_id = $3',
       [primaryRole?.id || null, staffId, auth.organizationId]
@@ -138,10 +174,10 @@ export async function POST(request, { params }) {
 
     await withOrganizationRbac(auth, () => logRbacEvent({
       userId: auth.userId,
-      action: 'staff_roles_replaced',
+      action: 'staff_roles_changed',
       entityType: 'staff',
       entityId: staffId,
-      details: { previousRoleIds: previous.rows.map((row) => row.role_id), newRoleIds: uniqueRoleIds },
+      details: { previousRoleIds: previousIds, newRoleIds: uniqueRoleIds, added, removed },
       ...extractRbacMetadata(request),
     }));
     invalidateAllPermissionCaches();
@@ -151,7 +187,7 @@ export async function POST(request, { params }) {
       metadata: { roleIds: uniqueRoleIds, assignedBy: auth.userId },
       actorId: auth.userId,
     });
-    return NextResponse.json({ success: true, message: `${uniqueRoleIds.length} role(s) assigned`, assigned: uniqueRoleIds.length });
+    return NextResponse.json({ success: true, message: `${uniqueRoleIds.length} role(s) assigned`, assigned: uniqueRoleIds.length, role_ids: uniqueRoleIds, added, removed });
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (rollbackError) {
       console.error('Failed to roll back staff role update:', rollbackError);

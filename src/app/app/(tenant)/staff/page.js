@@ -6,6 +6,7 @@ import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import { confirmDelete } from '@/lib/confirm';
 import { usePermissions } from '@/components/providers/PermissionProvider';
+import { diffIds } from '@/lib/authz/grant-diff.js';
 
 // ─── Create Account Modal ────────────────────────────────────────────────────
 function CreateAccountModal({ staff, onClose, onSuccess }) {
@@ -157,6 +158,8 @@ export default function StaffPage() {
   const [deptFilter, setDeptFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRoleIds, setSelectedRoleIds] = useState([]);
+  // Roles the staff member had when the edit form opened; saving sends only the difference.
+  const [originalRoleIds, setOriginalRoleIds] = useState([]);
   const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
   const [roleFilterText, setRoleFilterText] = useState('');
   const roleDropdownRef = useRef(null);
@@ -248,6 +251,7 @@ export default function StaffPage() {
   const resetForm = () => {
     setForm({ name: '', email: '', phone: '', department: '', department_id: '', position: '', salary: '', salary_currency: 'UGX', salary_account_id: '', manager_id: '', hire_date: '', status: 'active', account_status: 'active', notes: '' });
     setSelectedRoleIds([]);
+    setOriginalRoleIds([]);
     setRoleFilterText('');
     setNewUsername('');
     setNewPassword('');
@@ -282,7 +286,9 @@ export default function StaffPage() {
     try {
       const body = { ...form };
       // role_id from first selected role
-      if (selectedRoleIds.length > 0) body.role_id = selectedRoleIds[0];
+      // New staff: primary role from the first selection. Edits leave roles to
+      // the role endpoint below, which only applies what changed.
+      if (!editId && selectedRoleIds.length > 0) body.role_id = selectedRoleIds[0];
       if (body.salary) body.salary = parseFloat(body.salary);
       else delete body.salary;
       Object.keys(body).forEach(k => { if (body[k] === '') delete body[k]; });
@@ -303,12 +309,13 @@ export default function StaffPage() {
       if (result.success) {
         const staffId = editId || result.data?.id;
         // For edits, sync roles via staff_roles
-        if (editId && staffId && selectedRoleIds.length >= 0) {
+        const roleChanges = diffIds(originalRoleIds, selectedRoleIds);
+        if (editId && staffId && (roleChanges.grant.length > 0 || roleChanges.revoke.length > 0)) {
           try {
             const rolesResponse = await fetchWithAuth(`/api/admin/staff/${staffId}/roles`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ role_ids: selectedRoleIds }),
+              body: JSON.stringify({ add: roleChanges.grant, remove: roleChanges.revoke }),
             });
             const rolesResult = await rolesResponse.json();
             if (!rolesResponse.ok || !rolesResult.success) {
@@ -349,6 +356,7 @@ export default function StaffPage() {
     // Load assigned roles
     const roles = s.assigned_roles || [];
     setSelectedRoleIds(roles.map(r => r.id));
+    setOriginalRoleIds(roles.map(r => r.id));
     setEditId(s.id);
     setShowForm(true);
   };

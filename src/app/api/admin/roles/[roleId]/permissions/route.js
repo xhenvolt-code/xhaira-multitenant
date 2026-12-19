@@ -6,7 +6,8 @@ import { getPool, query } from '@/lib/db.js';
 import { invalidateAllPermissionCaches, requirePermission } from '@/lib/permissions.js';
 import { logRbacEvent, extractRbacMetadata } from '@/lib/rbac-audit.js';
 import { dispatch } from '@/lib/system-events.js';
-import { normalizePermissionIds, replaceRolePermissions, withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { applyRolePermissionDiff, normalizePermissionIds, RbacConflictError, replaceRolePermissionsChecked, withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { parseGrantDiff } from '@/lib/authz/grant-diff.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -49,8 +50,10 @@ export async function POST(request, { params }) {
   try {
     const body = await request.json();
     let permissionIds;
+    let permissionDiff;
     try {
-      permissionIds = normalizePermissionIds(body.permission_ids ?? body.permissionIds);
+      permissionDiff = parseGrantDiff(body);
+      if (!permissionDiff) permissionIds = normalizePermissionIds(body.permission_ids ?? body.permissionIds);
     } catch (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     }
@@ -68,15 +71,18 @@ export async function POST(request, { params }) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'System role permissions are managed by the application' }, { status: 400 });
     }
-    const count = await replaceRolePermissions(client, roleId, auth.organizationId, permissionIds);
+    const change = permissionDiff
+      ? await applyRolePermissionDiff(client, { roleId, organizationId: auth.organizationId, diff: permissionDiff, expectedVersion: body.version })
+      : await replaceRolePermissionsChecked(client, { roleId, organizationId: auth.organizationId, permissionIds, expectedVersion: body.version });
+    const count = change.permissionIds.length;
     await client.query('COMMIT');
 
     await withOrganizationRbac(auth, () => logRbacEvent({
       userId: auth.userId,
-      action: 'role_permissions_replaced',
+      action: 'role_permissions_changed',
       entityType: 'role',
       entityId: roleId,
-      details: { permissionCount: count, roleName: roleCheck.rows[0].name },
+      details: { granted: change.applied.grant, revoked: change.applied.revoke, permissionCount: count, version: change.version, roleName: roleCheck.rows[0].name },
       ...extractRbacMetadata(request),
     }));
     invalidateAllPermissionCaches();
@@ -86,10 +92,18 @@ export async function POST(request, { params }) {
       metadata: { permissionCount: count },
       actorId: auth.userId,
     });
-    return NextResponse.json({ success: true, message: 'Role permissions updated', count });
+    return NextResponse.json({
+      success: true, message: 'Role permissions updated', count,
+      granted: change.applied.grant, revoked: change.applied.revoke,
+      permission_ids: change.permissionIds, version: change.version,
+      concurrent_changes_kept: change.staleVersion,
+    });
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (rollbackError) {
       console.error('Failed to roll back role permission update:', rollbackError);
+    }
+    if (error instanceof RbacConflictError) {
+      return NextResponse.json({ success: false, conflict: true, error: error.message, ...error.details }, { status: 409 });
     }
     if (error instanceof TypeError) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });
@@ -151,25 +165,25 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ success: false, error: `This permission can only be granted with scope: ${allowedScopes.join(', ')}` }, { status: 400 });
     }
 
+    let change;
     if (enabled && scope) {
+      // Grant (or re-scope) one permission; other grants are untouched.
       await client.query(
         `INSERT INTO public.role_permissions (role_id, permission_id, organization_id, scope)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (role_id, permission_id) DO UPDATE SET scope = EXCLUDED.scope`,
         [roleId, permissionId, auth.organizationId, scope]
       );
-    } else if (enabled) {
-      await client.query(
-        `INSERT INTO public.role_permissions (role_id, permission_id, organization_id)
-         VALUES ($1, $2, $3) ON CONFLICT (role_id, permission_id) DO NOTHING`,
-        [roleId, permissionId, auth.organizationId]
+      const bumped = await client.query(
+        'UPDATE public.roles SET version = version + 1, updated_at = NOW() WHERE id = $1 AND organization_id = $2 RETURNING version',
+        [roleId, auth.organizationId]
       );
+      change = { version: Number(bumped.rows[0]?.version || 1) };
     } else {
-      await client.query(
-        `DELETE FROM public.role_permissions
-          WHERE role_id = $1 AND permission_id = $2 AND organization_id = $3`,
-        [roleId, permissionId, auth.organizationId]
-      );
+      change = await applyRolePermissionDiff(client, {
+        roleId, organizationId: auth.organizationId,
+        diff: enabled ? { grant: [permissionId.toLowerCase()], revoke: [] } : { grant: [], revoke: [permissionId.toLowerCase()] },
+      });
     }
     await client.query('COMMIT');
     await withOrganizationRbac(auth, () => logRbacEvent({
@@ -181,7 +195,7 @@ export async function PATCH(request, { params }) {
       ...extractRbacMetadata(request),
     }));
     invalidateAllPermissionCaches();
-    return NextResponse.json({ success: true, enabled, scope: enabled ? (scope ?? null) : null });
+    return NextResponse.json({ success: true, enabled, scope: enabled ? (scope ?? null) : null, version: change.version });
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (rollbackError) {
       console.error('Failed to roll back role permission toggle:', rollbackError);

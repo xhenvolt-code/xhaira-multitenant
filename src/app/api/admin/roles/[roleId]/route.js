@@ -6,7 +6,8 @@ import { getPool, query } from '@/lib/db.js';
 import { logRbacEvent, extractRbacMetadata } from '@/lib/rbac-audit.js';
 import { assertAuthorityOver, invalidateAllPermissionCaches, requirePermission } from '@/lib/permissions.js';
 import { dispatch } from '@/lib/system-events.js';
-import { normalizePermissionIds, replaceRolePermissions, withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { applyRolePermissionDiff, normalizePermissionIds, RbacConflictError, replaceRolePermissionsChecked, withOrganizationRbac } from '@/lib/rbac-tenant.js';
+import { parseGrantDiff } from '@/lib/authz/grant-diff.js';
 
 export async function GET(request, { params }) {
   const permission = await requirePermission(request, 'roles.manage');
@@ -66,10 +67,17 @@ export async function PUT(request, { params }) {
   const { roleId } = await params;
   const client = await withOrganizationRbac(auth, () => getPool().connect());
   let changedRole;
+  let permissionChange = null;
 
   try {
     const body = await request.json();
-    const permissionInput = body.permissionIds ?? body.permission_ids;
+    let permissionDiff;
+    try {
+      permissionDiff = parseGrantDiff(body);
+    } catch (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    }
+    const permissionInput = permissionDiff ? undefined : (body.permissionIds ?? body.permission_ids);
     let permissionIds;
     if (permissionInput !== undefined) {
       try {
@@ -155,7 +163,9 @@ export async function PUT(request, { params }) {
       changedRole = roleResult.rows[0];
     }
     if (permissionIds !== undefined) {
-      await replaceRolePermissions(client, roleId, auth.organizationId, permissionIds);
+      permissionChange = await replaceRolePermissionsChecked(client, { roleId, organizationId: auth.organizationId, permissionIds, expectedVersion: body.version });
+    } else if (permissionDiff) {
+      permissionChange = await applyRolePermissionDiff(client, { roleId, organizationId: auth.organizationId, diff: permissionDiff, expectedVersion: body.version });
     }
     await client.query('COMMIT');
 
@@ -164,7 +174,11 @@ export async function PUT(request, { params }) {
       action: 'role_updated',
       entityType: 'role',
       entityId: roleId,
-      details: { permissionCount: permissionIds?.length, hierarchyLevel: body.hierarchy_level, authorityLevel: body.authority_level },
+      details: {
+        granted: permissionChange?.applied.grant, revoked: permissionChange?.applied.revoke,
+        permissionCount: permissionChange?.permissionIds.length, version: permissionChange?.version,
+        hierarchyLevel: body.hierarchy_level, authorityLevel: body.authority_level,
+      },
       ...extractRbacMetadata(request),
     }));
     invalidateAllPermissionCaches();
@@ -174,10 +188,27 @@ export async function PUT(request, { params }) {
       metadata: { hierarchy_level: body.hierarchy_level, authority_level: body.authority_level },
       actorId: auth.userId,
     });
-    return NextResponse.json({ success: true, data: changedRole, message: 'Role updated' });
+    return NextResponse.json({
+      success: true,
+      data: changedRole,
+      message: 'Role updated',
+      ...(permissionChange && {
+        permissions: {
+          granted: permissionChange.applied.grant,
+          revoked: permissionChange.applied.revoke,
+          permission_ids: permissionChange.permissionIds,
+          count: permissionChange.permissionIds.length,
+          version: permissionChange.version,
+          concurrent_changes_kept: permissionChange.staleVersion,
+        },
+      }),
+    });
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (rollbackError) {
       console.error('Failed to roll back role update:', rollbackError);
+    }
+    if (error instanceof RbacConflictError) {
+      return NextResponse.json({ success: false, conflict: true, error: error.message, ...error.details }, { status: 409 });
     }
     if (error instanceof TypeError) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });
