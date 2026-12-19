@@ -29,6 +29,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 /** @type {Map<string, { permissions: string[], hierarchyLevel: number, authorityLevel: number, dataScope: string, departmentId: string|null, expiry: number }>} */
 const permissionCache = new Map();
+const permissionLoads = new Map(); // in-flight loads, keyed like permissionCache
 
 /**
  * Get cached permissions for a user, or load from DB and cache
@@ -40,17 +41,35 @@ async function getCachedPermissions(userId) {
   if (cached && cached.expiry > Date.now()) {
     return cached;
   }
-  // Load from DB
-  const [permissions, hierarchyLevel, authorityLevel, dataScope, departmentId] = await Promise.all([
-    loadUserPermissionsFromDB(userId),
-    getUserHierarchyLevel(userId),
-    getUserAuthorityLevel(userId),
-    getUserDataScope(userId),
-    getUserDepartmentId(userId),
-  ]);
-  const entry = { permissions, hierarchyLevel, authorityLevel, dataScope, departmentId, expiry: Date.now() + CACHE_TTL_MS };
-  permissionCache.set(cacheKey, entry);
-  return entry;
+  // One load per key at a time: parallel requests on page load share it.
+  const pending = permissionLoads.get(cacheKey);
+  if (pending) return pending;
+
+  const load = (async () => {
+    const [permissions, hierarchyLevel, authorityLevel, dataScope, departmentId] = await Promise.all([
+      loadUserPermissionsFromDB(userId),
+      getUserHierarchyLevel(userId),
+      getUserAuthorityLevel(userId),
+      getUserDataScope(userId),
+      getUserDepartmentId(userId),
+    ]);
+    const entry = { permissions, hierarchyLevel, authorityLevel, dataScope, departmentId, expiry: Date.now() + CACHE_TTL_MS };
+    // Never cache an EMPTY permission set. It used to be cached for 5 minutes,
+    // so one bad load (e.g. a query that lost its organization context) hid
+    // every permission-gated part of the UI until the cache expired.
+    if (shouldCachePermissions(entry)) permissionCache.set(cacheKey, entry);
+    return entry;
+  })();
+  permissionLoads.set(cacheKey, load);
+  try {
+    return await load;
+  } finally {
+    permissionLoads.delete(cacheKey);
+  }
+}
+
+export function shouldCachePermissions(entry) {
+  return Array.isArray(entry?.permissions) && entry.permissions.length > 0;
 }
 
 /**
