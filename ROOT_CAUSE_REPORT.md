@@ -92,3 +92,17 @@ A bundled Capacitor app serves its UI from `https://localhost` inside the WebVie
 7. **Offline:** the bundled UI opens offline and shows an offline state. API data is never cached on disk.
 
 Deliverable docs, all Xhaira-scoped: `XHAIRA_MOBILE_BUILD.md`, plus updates to `ARCHITECTURE.md` and this report.
+
+## Phase 5 status (branch `xhaira-session-reliability`, 2026-12-19)
+
+| Fix | Status | Commit |
+|---|---|---|
+| 1 Report views | Migration written; **Xhaira team to run** | `d0be5b3` |
+| 2 Migration tracking | Migration + script written; **Xhaira team to run** | `c21e193` |
+| 3 RC-1 pooler-safe tenant scoping (+ pool no longer ended on one idle-client error) | Done | `d2fc84b`, `3e2952d` |
+| 4–6 RC-5/6/9 auth outages ≠ logout, awaited activity bump, safe logs | Done | `1a7d3b0` |
+| 7 RC-3 permission cache | Done | `cbb987b` |
+| 8 RC-4/RC-11 client session states, retries, resume | Done | `594775c` |
+| 9 RC-7/8/13 manifest, middleware, cookie flag | Done | `fa2bc7d` |
+
+Not yet done: Playwright E2E tests (mobile emulation, throttling, 30-min resume); DB-level integration test for parallel two-tenant queries. Unit tests were written but **not run**: Node.js is not installed on the machine where these changes were made.
