@@ -9,6 +9,7 @@ export async function GET(request) {
   if (permission instanceof NextResponse) return permission;
   const { auth } = permission;
   try {
+    const canAssignPrivileged = await canUser(auth, 'org.roles.assign_privileged');
     const result = await withOrganizationRbac(auth, () => query(
       `SELECT r.id, r.name, r.alias, r.hierarchy_level, r.authority_level, r.department_id,
               COALESCE(d.name, d.department_name) AS department_name
@@ -19,7 +20,7 @@ export async function GET(request) {
           AND r.name <> 'superadmin'
           AND ($2::boolean OR r.name <> 'admin')
         ORDER BY r.authority_level DESC, r.name`,
-      [auth.organizationId, await canUser(auth, 'org.roles.assign_privileged')]
+      [auth.organizationId, canAssignPrivileged]
     ));
     return NextResponse.json({ success: true, data: result.rows });
   } catch (error) {
