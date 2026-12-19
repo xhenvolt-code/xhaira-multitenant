@@ -181,13 +181,8 @@ export async function POST(request) {
     // Set a short-lived indicator cookie when password reset is required.
     // Middleware uses this to guard all app routes until reset is complete.
     if (mustReset) {
-      response.cookies.set('xhaira_must_reset', '1', {
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        // Expires with the session
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      // Same flags as the session cookie (adds Secure in production).
+      response.cookies.set('xhaira_must_reset', '1', getSecureCookieOptions());
     }
 
     return response;
