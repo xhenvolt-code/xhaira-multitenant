@@ -72,7 +72,7 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
     ? `<img class="org-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(organization.organization_name || 'Organization')} logo">`
     : '';
   const qrSeal = qrDataUrl
-    ? `<div class="qr-seal"><img src="${escapeHtml(qrDataUrl)}" alt="${escapeHtml(documentLabel)} authenticity QR code"><div><strong>Digital authenticity seal</strong><br>Scan to verify this document with Xhaira.</div></div>`
+    ? `<div class="qr-seal"><img src="${escapeHtml(qrDataUrl)}" alt="${escapeHtml(documentLabel)} authenticity QR code"><div><strong>Digital authenticity seal</strong><br>Scan to verify this document with ${escapeHtml(organization.organization_name || 'the issuing organization')}.</div></div>`
     : `<div class="qr-seal unavailable">Digital verification seal unavailable. Contact the organization to verify this document.</div>`;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
