@@ -125,6 +125,9 @@ export default function MembersPage() {
       setGroups([]);
       setLoadedIdentityKey('');
     }
+    // Wait until the session identity is known; fetching first and again
+    // when it arrives doubled every page load (ROOT_CAUSE_REPORT.md RC-11).
+    if (!organizationId || !userId) return undefined;
     if (activeView === 'members') fetchMembers();
     else fetchGroups();
     return () => { membersRequestId.current += 1; };
