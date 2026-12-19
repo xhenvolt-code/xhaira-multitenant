@@ -63,12 +63,15 @@ function toRule(form) {
   return normalizeFeeRule(rule); // throws a readable TypeError
 }
 
-function DirectionEditor({ direction, stored, canManage, onSaved }) {
+export function DirectionEditor({ direction, stored, canManage, onSaved }) {
   const toast = useToast();
-  const [form, setForm] = useState(() => toForm(stored));
+  // alwaysOn editors (MarzPay payout charge) are always charged and start from a default rule.
+  const initial = () => { const value = toForm(stored ?? direction.defaultRule ?? null); return direction.alwaysOn ? { ...value, enabled: true } : value; };
+  const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [example, setExample] = useState(String(direction.example));
-  useEffect(() => { setForm(toForm(stored)); }, [stored]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setForm(initial()); }, [stored]);
 
   const { rule, error } = useMemo(() => {
     try { return { rule: toRule(form), error: null }; } catch (err) { return { rule: null, error: err.message }; }
@@ -90,9 +93,9 @@ function DirectionEditor({ direction, stored, canManage, onSaved }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          config_key: ORGANIZATION_FEE_KEYS[direction.key],
+          config_key: direction.configKey || ORGANIZATION_FEE_KEYS[direction.key],
           config_value: rule,
-          label: `Organization ${direction.key} fee`,
+          label: direction.configLabel || `Organization ${direction.key} fee`,
           description: describeFeeRule(rule),
           config_type: 'json',
           category: 'fees',
@@ -117,10 +120,12 @@ function DirectionEditor({ direction, stored, canManage, onSaved }) {
           <h3 className="font-medium text-foreground">{direction.title}</h3>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">{direction.help}</p>
         </div>
+        {!direction.alwaysOn && (
         <label className="flex items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={form.enabled} disabled={disabled} onChange={(e) => update({ enabled: e.target.checked })} />
           Charge this fee
         </label>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -198,11 +203,15 @@ function DirectionEditor({ direction, stored, canManage, onSaved }) {
           <p className="mt-2 text-xs text-red-500">{error}</p>
         ) : preview && (
           <p className="mt-2 text-foreground">
+            {direction.alwaysOn ? (
+              <>{direction.feeName} <strong>{money(preview.organization_fee_minor)}</strong> · {direction.totalName} <strong>{money(preview.member_total_debit_minor)}</strong></>
+            ) : (<>
             Organization fee <strong>{money(preview.organization_fee_minor)}</strong>
             {direction.key === 'deposit'
               ? <> · member is credited <strong>{money(preview.member_net_minor)}</strong></>
               : <> · member account is debited <strong>{money(preview.member_total_debit_minor)}</strong></>}
             {!form.enabled && <span className="text-muted-foreground"> (not charged until switched on)</span>}
+            </>)}
           </p>
         )}
       </div>
@@ -210,7 +219,7 @@ function DirectionEditor({ direction, stored, canManage, onSaved }) {
       {canManage && (
         <button type="button" onClick={save} disabled={saving || Boolean(error)}
           className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
-          {saving ? 'Saving…' : `Save ${direction.key} fee`}
+          {saving ? 'Saving…' : (direction.saveLabel || `Save ${direction.key} fee`)}
         </button>
       )}
     </div>

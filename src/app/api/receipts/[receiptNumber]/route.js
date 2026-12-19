@@ -36,14 +36,21 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
     : isTransferLedger ? lines.filter((line) => line.entry_type === 'OUT') : lines;
   const total = totalLines.reduce((sum, line) => sum + Math.abs(Number(line.amount || 0)), 0);
   const totalCurrency = totalLines[0]?.currency || lines[0]?.currency || 'UGX';
+  const isOrganizationScope = metadata.transaction_scope === 'organization';
+  const principalShown = Number.isSafeInteger(Number(principalMinor))
+    ? Number(principalMinor)
+    : Number.isSafeInteger(Number(metadata.principal_minor)) ? Number(metadata.principal_minor)
+    : type.toLowerCase().includes('withdrawal') ? Math.max(0, total - chargeMinor) : total;
+  const accountLabel = isOrganizationScope ? (lines[0]?.account_name || 'Organization account') : 'Member account';
+  const chargeLabel = isOrganizationScope && metadata.provider === 'marzpay' ? 'MarzPay payout charge' : 'Transaction charges';
   const receiptRows = hasConsolidatedCharges
-    ? `<tr><td>${type.toLowerCase().includes('withdrawal') ? 'Amount withdrawn' : 'Amount credited'}</td><td>Member account</td><td>—</td><td class="amount">${escapeHtml(formatAmount(
+    ? `<tr><td>${type.toLowerCase().includes('withdrawal') ? 'Amount withdrawn' : 'Amount credited'}</td><td>${escapeHtml(accountLabel)}</td><td>—</td><td class="amount">${escapeHtml(formatAmount(
       Number.isSafeInteger(Number(principalMinor))
         ? Number(principalMinor)
         : Number.isSafeInteger(Number(metadata.principal_minor)) ? Number(metadata.principal_minor)
         : type.toLowerCase().includes('withdrawal') ? Math.max(0, total - chargeMinor) : total,
       totalCurrency))}</td></tr>
-       <tr><td>Transaction charges</td><td>Combined charges</td><td>—</td><td class="amount">${escapeHtml(formatAmount(chargeMinor, totalCurrency))}</td></tr>`
+       <tr><td>${escapeHtml(chargeLabel)}</td><td>${isOrganizationScope ? escapeHtml(accountLabel) : 'Combined charges'}</td><td>—</td><td class="amount">${escapeHtml(formatAmount(chargeMinor, totalCurrency))}</td></tr>`
     : rows;
   const details = metadata.payment_method || '';
   const reasonRow = (reason || metadata.reason) ? `<div><span>Reason</span>${escapeHtml(reason || metadata.reason)}</div>` : '';
@@ -54,7 +61,9 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
   const chargeRow = '';
   const totalLabel = type.toLowerCase().includes('withdrawal') ? 'Amount withdrawn' : isTransferLedger ? 'Outgoing total' : 'Total';
   const totalBlock = hasConsolidatedCharges && type.toLowerCase().includes('withdrawal')
-    ? ''
+    ? (isOrganizationScope
+      ? `<div class="total"><span>Total debited from account</span><span>${escapeHtml(formatAmount(principalShown + chargeMinor, totalCurrency))}</span></div>`
+      : '')
     : `<div class="total"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(formatAmount(total, totalCurrency))}</span></div>`;
   const classificationRow = metadata.classification ? `<div><span>Classification</span>${escapeHtml(metadata.classification)}</div>` : '';
   const installmentRows = installments.map((item) => `<tr><td>Installment ${escapeHtml(item.installment_number)}</td><td>${escapeHtml(item.status)}</td><td class="amount">${escapeHtml(formatAmount(item.paid_amount))}</td></tr>`).join('');

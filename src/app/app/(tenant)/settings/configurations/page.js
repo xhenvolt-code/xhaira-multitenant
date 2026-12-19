@@ -5,7 +5,22 @@ import { Save, ArrowLeft, Plus } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
-import OrganizationFeesSection from '@/components/settings/OrganizationFeesSection';
+import OrganizationFeesSection, { DirectionEditor } from '@/components/settings/OrganizationFeesSection';
+import { DEFAULT_MARZPAY_PAYOUT_FEE_RULE, MARZPAY_PAYOUT_FEE_KEY } from '@/lib/payments/marzpay-payout-fee.js';
+
+const MARZPAY_PAYOUT_FEE_EDITOR = {
+  key: 'withdrawal',
+  configKey: MARZPAY_PAYOUT_FEE_KEY,
+  configLabel: 'MarzPay payout charge',
+  title: 'MarzPay payout charge',
+  help: 'MarzPay takes this flat charge from your MarzPay wallet for every mobile money payout, on top of the amount sent, but does not report it back. Xhaira records it on every payout, shows it on the receipt and checks the account can cover it. The defaults are MarzPay\'s published Uganda prices; change them only if your MarzPay rates differ.',
+  example: 11000,
+  alwaysOn: true,
+  defaultRule: DEFAULT_MARZPAY_PAYOUT_FEE_RULE,
+  feeName: 'MarzPay charge',
+  totalName: 'taken from the MarzPay wallet',
+  saveLabel: 'Save MarzPay payout charges',
+};
 import { ORGANIZATION_FEE_KEYS } from '@/lib/fees/organization-fees.js';
 
 const CATEGORY_LABELS = {
@@ -250,6 +265,7 @@ export default function SACCOConfigurationsPage() {
     MARZPAY_RECONCILIATION_ACCOUNT_KEY,
     MARZPAY_COLLECTION_FEE_KEY,
     ...Object.values(ORGANIZATION_FEE_KEYS),
+    MARZPAY_PAYOUT_FEE_KEY,
   ].includes(config.config_key)).reduce((acc, c) => {
     const cat = c.category || 'general';
     if (!acc[cat]) acc[cat] = [];
@@ -416,6 +432,15 @@ export default function SACCOConfigurationsPage() {
           )}
         </div>
         {!canManage && <p className="text-xs text-muted-foreground">Only the organization superadmin can change this setting.</p>}
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <DirectionEditor
+          direction={MARZPAY_PAYOUT_FEE_EDITOR}
+          stored={configs.find(config => config.config_key === MARZPAY_PAYOUT_FEE_KEY)?.config_value}
+          canManage={canManage}
+          onSaved={fetchConfigs}
+        />
       </section>
 
       <OrganizationFeesSection

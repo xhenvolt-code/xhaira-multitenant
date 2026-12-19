@@ -28,6 +28,8 @@ function createFakePool({ failLedgerEntryOnce = false } = {}) {
     transactions: [],
     ledgerEntries: [],
     companyLedger: [],
+    auditLogs: [],
+    payoutFeeRule: null,
   };
 
   const pool = {
@@ -57,6 +59,9 @@ function createFakePool({ failLedgerEntryOnce = false } = {}) {
             snapshot = null;
             return { rows: [] };
           }
+          if (sql.includes('information_schema.columns')) return { rows: [{ ready: true }] };
+          if (sql.includes('FROM sacco_configurations')) return { rows: state.payoutFeeRule ? [{ config_value: state.payoutFeeRule }] : [] };
+          if (sql.includes('INSERT INTO audit_logs')) { state.auditLogs.push({ params }); return { rows: [] }; }
           if (sql.includes('FROM payment_intents') && sql.includes('FOR UPDATE')) {
             return { rows: [state.intent] };
           }
@@ -131,9 +136,9 @@ test('duplicate webhook reconciliation does not post the withdrawal ledger twice
 
   assert.equal(first.duplicate, false);
   assert.equal(duplicate.duplicate, true);
-  assert.equal(pool.state.transactions.length, 1);
+  assert.equal(pool.state.transactions.length, 2); // withdrawal + MarzPay payout charge
   assert.equal(pool.state.ledgerEntries.length, 2);
-  assert.equal(pool.state.companyLedger.length, 1);
+  assert.equal(pool.state.companyLedger.length, 2);
   assert.match(pool.state.companyLedger[0].sql, /'adjustment'/);
 });
 
@@ -152,7 +157,7 @@ test('a failed ledger write rolls back and retries to one completed posting', as
   const retry = await postCompletedDisbursementLedger(pool.state.intent.id, completed, pool);
   assert.equal(retry.ledgerStatus, 'posted');
   assert.equal(pool.state.intent.ledger_amount_minor, 1000);
-  assert.equal(pool.state.transactions.length, 1);
+  assert.equal(pool.state.transactions.length, 2);
   assert.equal(pool.state.ledgerEntries.length, 2);
 });
 
@@ -191,10 +196,53 @@ test('variance adjustments are balanced, organization-scoped, immutable, and ide
   assert.equal(first.duplicate, false);
   assert.equal(duplicate.duplicate, true);
   assert.equal(pool.state.intent.reconciliation_status, 'adjusted');
-  assert.equal(pool.state.transactions.length, 2);
+  assert.equal(pool.state.transactions.length, 3);
   assert.equal(pool.state.ledgerEntries.length, 4);
   assert.equal(pool.state.ledgerEntries[2].params[2], 'CREDIT');
   assert.equal(pool.state.ledgerEntries[3].params[2], 'DEBIT');
   assert.equal(pool.state.ledgerEntries[2].params[3], 50);
   assert.equal(pool.state.ledgerEntries[3].params[3], 50);
+});
+
+// ── MarzPay payout charge ──────────────────────────────────────────────────
+
+test('a payout records the MarzPay payout charge from the price list when MarzPay reports none', async () => {
+  const pool = createFakePool();
+  await postCompletedDisbursementLedger(pool.state.intent.id, { status: 'completed', amountMinor: 1000, currency: null }, pool);
+
+  const fee = pool.state.companyLedger[1];
+  assert.match(fee.sql, /'fee'/);
+  assert.equal(fee.params[0], pool.state.intent.settlement_account_id);
+  assert.equal(fee.params[1], -1000); // UGX 500–50,000 payout: UGX 1,000
+  assert.match(pool.state.transactions[1].params[0], /MarzPay payout charge/);
+});
+
+test('MarzPay\'s own reported fee wins over the price list', async () => {
+  const pool = createFakePool();
+  await postCompletedDisbursementLedger(pool.state.intent.id, { status: 'completed', amountMinor: 1000, currency: 'UGX', feeMinor: 700 }, pool);
+  assert.equal(pool.state.companyLedger[1].params[1], -700);
+});
+
+test('the fee fixed when the payout was requested is the one posted', async () => {
+  const pool = createFakePool();
+  pool.state.intent.fee_calculation = { marzpay_payout_fee_minor: 1500 };
+  await postCompletedDisbursementLedger(pool.state.intent.id, { status: 'completed', amountMinor: 1000, currency: null }, pool);
+  assert.equal(pool.state.companyLedger[1].params[1], -1500);
+});
+
+test('an organization-account payout shows the charge on its receipt and debits the account for it', async () => {
+  const pool = createFakePool();
+  Object.assign(pool.state.intent, {
+    organization_account_id: pool.state.intent.settlement_account_id,
+    member_account_id: null,
+    amount_minor: 11000,
+    metadata: { transaction_type: 'withdrawal', reason: 'Compensation for Joel', receiver_name: 'YAKUWA JOEL' },
+  });
+  await postCompletedDisbursementLedger(pool.state.intent.id, { status: 'completed', amountMinor: null, currency: null }, pool);
+
+  const [withdrawal, fee] = pool.state.transactions;
+  assert.equal(withdrawal.params[6], 11000); // principal
+  assert.equal(withdrawal.params[7], 1000);  // transaction charges shown on the receipt
+  assert.equal(JSON.parse(fee.params[2]).transaction_scope, 'organization');
+  assert.deepEqual(pool.state.companyLedger.map((row) => row.params[1]), [-11000, -1000]);
 });

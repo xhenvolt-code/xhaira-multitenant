@@ -1,5 +1,6 @@
 import { getPool } from '../db.js';
 import { chargesWithOrganizationFee, organizationFeeMetadata, postOrganizationFee } from '../fees/organization-fee-ledger.js';
+import { loadMarzpayPayoutFeeRule, payoutFeeToPost, postMarzpayPayoutFee } from './marzpay-payout-fee.js';
 
 const COMPLETED_PROVIDER_STATES = new Set(['completed', 'successful', 'success']);
 
@@ -63,6 +64,14 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
       if (organizationTransaction && intent.organization_account_id !== intent.settlement_account_id) {
         throw new Error('Organization MarzPay withdrawal account no longer matches the configured settlement account');
       }
+      // MarzPay payout fee: MarzPay's own figure if reported, else the fee fixed at request
+      // time, else the price list. It always leaves the MarzPay wallet (settlement) account.
+      const payoutFee = payoutFeeToPost({
+        providerFeeMinor: providerTransaction.feeMinor,
+        fixedFeeMinor: intent.fee_calculation?.marzpay_payout_fee_minor ?? null,
+        amountMinor: amount,
+        rule: intent.fee_calculation?.marzpay_payout_fee_minor == null ? await loadMarzpayPayoutFeeRule(client) : undefined,
+      });
       const transactionDescription = organizationTransaction
         ? (intent.metadata?.reason || 'Organization mobile money withdrawal')
         : 'MarzPay mobile money withdrawal';
@@ -100,12 +109,14 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
             provider_currency: providerTransaction.currency ?? null,
             provider_fee_minor: providerTransaction.feeMinor ?? null,
             ...(organizationTransaction ? {} : organizationFeeMetadata(intent.fee_calculation)),
+            marzpay_payout_fee_minor: payoutFee.feeMinor,
+            marzpay_payout_fee_source: payoutFee.source,
           }),
           intent.metadata?.reason || 'Mobile money withdrawal',
           intent.metadata?.depositor_name || null,
           intent.metadata?.receiver_name || null,
           Number(intent.amount_minor),
-          chargesWithOrganizationFee(
+          organizationTransaction ? (payoutFee.feeMinor || null) : chargesWithOrganizationFee(
           Number.isSafeInteger(Number(intent.fee_calculation?.transactionChargesMinor))
             ? Number(intent.fee_calculation.transactionChargesMinor)
             : Number.isSafeInteger(providerTransaction.feeMinor) && providerTransaction.feeMinor >= 0
@@ -181,6 +192,12 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
           userId: intent.created_by, calculation: intent.fee_calculation, paymentMethod: 'mobile_money',
         });
       }
+      await postMarzpayPayoutFee(client, {
+        feeMinor: payoutFee.feeMinor, settlementAccountId: intent.settlement_account_id,
+        parentTransactionId: transactionId, reference: intent.provider_reference,
+        paymentIntentId: intent.id, providerUuid: intent.provider_uuid, userId: intent.created_by,
+        organizationScope: organizationTransaction, source: payoutFee.source,
+      });
       await client.query(
         `UPDATE payment_intents
             SET status = 'settled', ledger_status = 'posted', ledger_amount_minor = $1,

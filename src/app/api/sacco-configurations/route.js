@@ -9,6 +9,7 @@ import {
 } from '@/lib/payments/settlement-account.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import { normalizeFeeRule, ORGANIZATION_FEE_KEYS } from '@/lib/fees/organization-fees.js';
+import { MARZPAY_PAYOUT_FEE_KEY } from '@/lib/payments/marzpay-payout-fee.js';
 
 const ORGANIZATION_FEE_RULE_KEYS = [ORGANIZATION_FEE_KEYS.deposit, ORGANIZATION_FEE_KEYS.withdrawal];
 
@@ -105,6 +106,14 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: 'Select a valid organization reconciliation account' }, { status: 400 });
       }
       normalizedConfigValue = config_value;
+    }
+    if (config_key === MARZPAY_PAYOUT_FEE_KEY) {
+      try {
+        // MarzPay always charges for payouts, so this price list cannot be switched off.
+        normalizedConfigValue = { ...normalizeFeeRule(config_value), enabled: true };
+      } catch (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
     }
     if (ORGANIZATION_FEE_RULE_KEYS.includes(config_key)) {
       try {

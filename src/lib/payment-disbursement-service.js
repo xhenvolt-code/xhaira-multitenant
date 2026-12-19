@@ -1,5 +1,6 @@
 import { getPool } from '@/lib/db.js';
 import { feeCalculationFor, loadOrganizationFeeSetup } from '@/lib/fees/organization-fee-ledger.js';
+import { loadMarzpayPayoutFeeRule, marzpayPayoutFeeFor } from '@/lib/payments/marzpay-payout-fee.js';
 import { validateWithdrawal } from '@/lib/account-rules-engine.js';
 import { getMarzpayDisbursement, isMarzpayConfigured, sendMarzpayMoney } from '@/lib/payments/marzpay.js';
 import {
@@ -153,6 +154,8 @@ export async function createMobileMoneyDisbursement({ amountUgx, phone, memberAc
       await client.query('ROLLBACK');
       return { ok: false, status: 422, error: ruleCheck.reason };
     }
+    // MarzPay payout fee: borne by the organization's MarzPay wallet, not the member.
+    const marzpayPayoutFeeMinor = marzpayPayoutFeeFor(amountUgx, await loadMarzpayPayoutFeeRule(client));
 
     const inserted = await client.query(
       `INSERT INTO payment_intents
@@ -163,7 +166,7 @@ export async function createMobileMoneyDisbursement({ amountUgx, phone, memberAc
       [idempotencyKey, amountUgx, settlementAccountId, memberAccountId,
         `${normalizedPhone.slice(0, 6)}***${normalizedPhone.slice(-3)}`,
         JSON.stringify({ reason: reason.trim(), depositor_name: depositorName, receiver_name: receiverName.trim() }), userId,
-        JSON.stringify({ ...feeCalculation, organization_fee_income_account_id: feeSetup?.incomeAccountId || null })]
+        JSON.stringify({ ...feeCalculation, organization_fee_income_account_id: feeSetup?.incomeAccountId || null, marzpay_payout_fee_minor: marzpayPayoutFeeMinor })]
     );
     if (!inserted.rows[0]) {
       const conflictingIntent = await client.query(
@@ -359,23 +362,28 @@ export async function createOrganizationMobileMoneyDisbursement({
       [organizationAccountId]
     );
     const reserved = await client.query(
-      `SELECT COALESCE(SUM(amount_minor), 0)::numeric AS amount
+      `SELECT COALESCE(SUM(amount_minor + COALESCE((fee_calculation->>'marzpay_payout_fee_minor')::numeric, 0)), 0)::numeric AS amount
          FROM payment_intents
         WHERE organization_id = public.current_organization_id()
           AND organization_account_id = $1 AND direction = 'disbursement'
           AND status = ANY($2::text[])`,
       [organizationAccountId, OPEN_STATUSES]
     );
-    if (amountUgx > Number(balance.rows[0]?.amount || 0) - Number(reserved.rows[0]?.amount || 0)) {
+    const available = Number(balance.rows[0]?.amount || 0) - Number(reserved.rows[0]?.amount || 0);
+    // MarzPay debits its payout fee from the wallet on top of the amount sent.
+    const marzpayPayoutFeeMinor = marzpayPayoutFeeFor(amountUgx, await loadMarzpayPayoutFeeRule(client));
+    if (amountUgx + marzpayPayoutFeeMinor > available) {
       await client.query('ROLLBACK');
-      return { ok: false, status: 400, error: 'Insufficient organization account balance for this withdrawal' };
+      return { ok: false, status: 400, error: marzpayPayoutFeeMinor
+        ? `Insufficient organization account balance: UGX ${amountUgx} plus the MarzPay payout charge of UGX ${marzpayPayoutFeeMinor} is more than the available UGX ${available}`
+        : 'Insufficient organization account balance for this withdrawal' };
     }
 
     const inserted = await client.query(
       `INSERT INTO payment_intents
          (idempotency_key, direction, amount_minor, settlement_account_id, organization_account_id,
-          phone_masked, metadata, created_by)
-       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7)
+          phone_masked, metadata, created_by, fee_calculation)
+       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb)
        ON CONFLICT (organization_id, idempotency_key) DO NOTHING
        RETURNING id, provider_reference, status`,
       [idempotencyKey, amountUgx, settlementAccount.id, organizationAccountId,
@@ -389,7 +397,7 @@ export async function createOrganizationMobileMoneyDisbursement({
           account_id: organizationAccountId,
           payment_method: 'mobile_money',
           request_fingerprint: organizationTransaction?.request_fingerprint,
-        }), userId]
+        }), userId, JSON.stringify({ marzpay_payout_fee_minor: marzpayPayoutFeeMinor })]
     );
     if (!inserted.rows[0]) throw new Error('Could not reserve this organization withdrawal; retry with a new idempotency key');
     intent = inserted.rows[0];
