@@ -18,7 +18,7 @@ export default function DatabaseConsolePage() {
     setError('');
     setResult(null);
     try {
-      const response = await fetch('/api/control/database-console', {
+      const response = await fetch('/api/platform/database-console', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
