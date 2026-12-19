@@ -4,6 +4,7 @@ import { requirePermission } from '@/lib/permissions.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import QRCode from 'qrcode';
 import { createReceiptVerificationUrl } from '@/lib/receipts/receipt-stamp.js';
+import { getPublicOrigin } from '@/lib/public-origin.js';
 import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -110,8 +111,8 @@ export async function GET(request, { params }) {
     if (!/^RCP-[A-F0-9]{32}$/.test(normalizedReceipt)) {
       return NextResponse.json({ success: false, error: 'Invalid receipt number' }, { status: 400 });
     }
-    const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL || process.env.API_URL;
-    const origin = configuredOrigin ? new URL(configuredOrigin).origin : new URL(request.url).origin;
+    // The domain people actually use (e.g. https://os.cevacdo.org), never localhost in production.
+    const origin = getPublicOrigin(request);
     let qrDataUrl = null;
     try {
       const verificationUrl = createReceiptVerificationUrl(normalizedReceipt, origin);
