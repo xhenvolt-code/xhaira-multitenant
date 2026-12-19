@@ -185,6 +185,16 @@ export function getPool() {
 }
 
 /**
+ * Owner-level database connection for the developer platform SQL console only.
+ * All normal application routes must use getPool(), which applies the
+ * xhaira_runtime role and organization RLS context.
+ */
+export function getDatabaseConsolePool() {
+  if (!pool) initializePool();
+  return pool;
+}
+
+/**
  * Separate privileged connection for Xhenvolt platform services.
  * Callers must authenticate a platform session before using this pool. The
  * PostgreSQL role is granted only to this server-side database login and is
