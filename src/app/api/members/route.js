@@ -82,7 +82,11 @@ export async function GET(request) {
     const members = dataResult.rows.map((member) => {
       const missingRequiredFields = getMissingRequiredMemberFields(fieldConfigs, member);
       const missingDocuments = member.missing_required_documents || [];
-      return { ...member, profile_incomplete: missingRequiredFields.length > 0 || missingDocuments.length > 0,
+      const hasPrivatePhoto = Boolean(member.photo_public_id);
+      const publicMember = { ...member };
+      for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete publicMember[key];
+      return { ...publicMember, photo_url: hasPrivatePhoto ? `/api/members/${member.id}/photo` : member.photo_url,
+        profile_incomplete: missingRequiredFields.length > 0 || missingDocuments.length > 0,
         missing_required_fields: missingRequiredFields, missing_required_documents: missingDocuments };
     });
 

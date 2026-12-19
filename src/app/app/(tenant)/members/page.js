@@ -7,6 +7,7 @@ import { confirmDangerous } from '@/lib/confirm';
 import { formatCurrency as fmtCurrency } from '@/lib/format-currency';
 import Link from 'next/link';
 import MemberRegistrationForm from '@/components/members/MemberRegistrationForm';
+import { MemberAvatar } from '@/components/members/MemberPhotoEditor';
 import { useMembersData } from './members-data-context';
 import { useApiRefresh } from '@/lib/use-api-refresh';
 import { usePermissions } from '@/components/providers/PermissionProvider';

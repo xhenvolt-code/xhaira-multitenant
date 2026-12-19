@@ -7,6 +7,8 @@ import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
 import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
+import MemberPhotoEditor, { MemberAvatar } from '@/components/members/MemberPhotoEditor';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 const STATUS_STYLES = {
   PENDING: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
@@ -28,6 +30,7 @@ function fmtCurrency(amount) {
 export default function LoanDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const { hasPermission } = usePermissions();
   const [loan, setLoan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [repayAmount, setRepayAmount] = useState('');
@@ -142,9 +145,7 @@ export default function LoanDetailPage() {
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-            <Banknote className="w-6 h-6 text-blue-600" />
-          </div>
+          <MemberAvatar src={loan.member_photo_url} name={loan.member_name} size="h-14 w-14" />
           <div>
             <h1 className="text-2xl font-bold text-foreground">
               Loan — <Link href={`/app/members/${loan.member_id}`} className="hover:text-blue-600">{loan.member_name}</Link>
@@ -156,6 +157,8 @@ export default function LoanDetailPage() {
         </div>
         <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${STATUS_STYLES[loan.status] || ''}`}>{loan.status}</span>
       </div>
+
+      {hasPermission('members.manage') && <section className="rounded-xl border border-border bg-card p-4"><p className="mb-3 text-sm font-semibold text-foreground">Loan applicant photo</p><MemberPhotoEditor memberId={loan.member_id} name={loan.member_name} photoUrl={loan.member_photo_url} compact onPhotoChange={(photoUrl) => setLoan((current) => ({ ...current, member_photo_url: photoUrl }))}/></section>}
 
       {/* Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { CreditCard, TrendingUp, Wallet, PieChart, ArrowRight, Plus } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import Link from 'next/link';
+import MemberPhotoEditor, { MemberAvatar } from '@/components/members/MemberPhotoEditor';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 
 function fmtCurrency(amount, currency = 'UGX') {
   const n = parseFloat(amount || 0);
@@ -22,6 +24,7 @@ const TYPE_ICONS = {
 };
 
 export default function AccountsPage() {
+  const { hasPermission } = usePermissions();
   const [accountTypes, setAccountTypes] = useState([]);
   const [summary, setSummary]           = useState([]);
   const [loading, setLoading]           = useState(true);
@@ -130,6 +133,8 @@ export default function AccountsPage() {
           })
         )}
       </div>
+
+      {summary.length > 0 && <section className="space-y-3"><div><h2 className="text-lg font-semibold text-foreground">Member account owners</h2><p className="text-sm text-muted-foreground">Account ownership and balances by member.</p></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{summary.map((owner) => <article key={owner.member_id} className="rounded-xl border border-border bg-card p-4"><div className="flex items-center justify-between gap-3"><Link href={`/app/members/${owner.member_id}`} className="flex min-w-0 items-center gap-3"><MemberAvatar src={owner.photo_url} name={owner.full_name} size="h-11 w-11"/><span className="min-w-0"><span className="block truncate text-sm font-semibold text-foreground">{owner.full_name}</span><span className="block text-xs text-muted-foreground">{owner.membership_number || 'Member'}</span></span></Link>{hasPermission('members.manage') && <MemberPhotoEditor memberId={owner.member_id} name={owner.full_name} photoUrl={owner.photo_url} compact showAvatar={false} onPhotoChange={(photoUrl) => setSummary((current) => current.map((row) => row.member_id === owner.member_id ? { ...row, photo_url: photoUrl } : row))}/>}</div><div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs"><span className="text-muted-foreground">{owner.account_count} account{Number(owner.account_count) === 1 ? '' : 's'}</span><span className="font-semibold text-foreground">{fmtCurrency(owner.total_balance)}</span></div></article>)}</div></section>}
 
       {/* Quick Links */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

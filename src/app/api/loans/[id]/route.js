@@ -16,6 +16,7 @@ export async function GET(request, { params }) {
     const [loanResult, scheduleResult, guarantorResult, externalGuarantorResult] = await Promise.all([
       query(
         `SELECT l.*, m.full_name as member_name, m.membership_number,
+           CASE WHEN m.photo_public_id IS NOT NULL THEN '/api/members/' || m.id || '/photo' ELSE m.photo_url END AS member_photo_url,
            p.name as product_name, p.product_type,
            ma.account_number as member_account_number,
            u.email as approved_by_email

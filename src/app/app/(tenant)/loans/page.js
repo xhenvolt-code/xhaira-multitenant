@@ -5,6 +5,8 @@ import { Banknote, Plus, Search, Clock, CheckCircle2, XCircle, AlertTriangle, Do
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
+import MemberPhotoEditor, { MemberAvatar } from '@/components/members/MemberPhotoEditor';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 import {
   EXTERNAL_GUARANTOR_FIELDS,
   EXTERNAL_GUARANTOR_FIELD_MAX_LENGTH,
@@ -108,6 +110,7 @@ function downloadLoanApplicationForm(organization = {}) {
 }
 
 export default function LoansPage() {
+  const { hasPermission } = usePermissions();
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
@@ -116,6 +119,7 @@ export default function LoansPage() {
   const [memberSuggestions, setMemberSuggestions] = useState([]);
   const [memberSearchLoading, setMemberSearchLoading] = useState(false);
   const [memberSearchError, setMemberSearchError] = useState('');
+  const [selectedApplicant, setSelectedApplicant] = useState(null);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [products, setProducts] = useState([]);
   const [memberAccounts, setMemberAccounts] = useState([]);
@@ -306,6 +310,7 @@ export default function LoansPage() {
 
   const selectMember = (member) => {
     setForm(current => ({ ...current, member_id: member.id, member_account_id: '' }));
+    setSelectedApplicant(member);
     setMemberSearch(`${member.full_name} (${member.membership_number || 'No member number'})`);
     setMemberSuggestions([]);
     setMemberSearchError('');
@@ -503,6 +508,7 @@ export default function LoansPage() {
                     setMemberSearchError('');
                     setMemberSuggestions([]);
                     setForm(current => ({ ...current, member_id: '', member_account_id: '' }));
+                    setSelectedApplicant(null);
                     setMemberAccounts([]);
                     setMemberAccountsError('');
                     setGuarantorSearch('');
@@ -527,14 +533,14 @@ export default function LoansPage() {
                           onClick={() => selectMember(member)}
                           className={`w-full px-3 py-2 text-left text-sm hover:bg-muted ${index === activeSuggestion ? 'bg-muted' : ''}`}
                         >
-                          <span className="block font-medium text-foreground">{member.full_name}</span>
-                          <span className="block text-xs text-muted-foreground">{member.membership_number}{member.phone ? ` · ${member.phone}` : ''}</span>
+                          <span className="flex items-center gap-2"><MemberAvatar src={member.photo_url} name={member.full_name} size="h-9 w-9"/><span><span className="block font-medium text-foreground">{member.full_name}</span><span className="block text-xs text-muted-foreground">{member.membership_number}{member.phone ? ` · ${member.phone}` : ''}</span></span></span>
                         </button>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
+              {selectedApplicant && <div className="mt-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3">{!hasPermission('members.manage') && <MemberAvatar src={selectedApplicant.photo_url} name={selectedApplicant.full_name} size="h-11 w-11"/>}<div><p className="text-sm font-medium text-foreground">Applicant photo</p><Link href={`/app/members/${selectedApplicant.id}`} className="text-xs text-primary hover:underline">Open member profile</Link></div></div>{hasPermission('members.manage') && <MemberPhotoEditor memberId={selectedApplicant.id} name={selectedApplicant.full_name} photoUrl={selectedApplicant.photo_url} compact onPhotoChange={(photoUrl) => setSelectedApplicant((current) => ({ ...current, photo_url: photoUrl }))}/>}</div></div>}
               {memberSearchLoading && <p className="mt-1 text-xs text-muted-foreground">Searching members…</p>}
               {memberSearchError && <p role="alert" className="mt-1 text-xs text-red-600">{memberSearchError}</p>}
               {!memberSearchLoading && !memberSearchError && memberSearch.trim().length >= 2 && !form.member_id && memberSuggestions.length === 0 && (
@@ -763,8 +769,7 @@ export default function LoansPage() {
                   return (
                     <tr key={l.id} className="border-b border-border last:border-0 hover:bg-muted/20 transition">
                       <td className="px-4 py-3">
-                        <Link href={`/app/members/${l.member_id}`} className="font-medium text-foreground hover:text-blue-600">{l.member_name}</Link>
-                        <div className="text-xs text-muted-foreground">{l.membership_number}</div>
+                        <div className="flex items-center gap-2"><MemberAvatar src={l.member_photo_url} name={l.member_name} size="h-9 w-9"/><div><Link href={`/app/members/${l.member_id}`} className="font-medium text-foreground hover:text-blue-600">{l.member_name}</Link><div className="text-xs text-muted-foreground">{l.membership_number}</div></div></div>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">
                         {l.product_name || 'Default'}<br />

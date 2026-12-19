@@ -47,6 +47,7 @@ export async function GET(request) {
 
       const result = await query(
         `SELECT m.id, m.full_name, m.membership_number, m.phone,
+                CASE WHEN m.photo_public_id IS NOT NULL THEN '/api/members/' || m.id || '/photo' ELSE m.photo_url END AS photo_url,
                 (SELECT ma.account_number FROM member_accounts ma
                   WHERE ma.organization_id = m.organization_id AND ma.member_id = m.id
                     AND char_length($3) > 0

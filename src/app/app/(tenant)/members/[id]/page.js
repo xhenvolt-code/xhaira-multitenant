@@ -12,8 +12,10 @@ import { useMembersData } from '../members-data-context';
 import { useToast } from '@/components/ui/Toast';
 import { useApiRefresh } from '@/lib/use-api-refresh';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 import UgandaAddressInput from '@/components/members/UgandaAddressInput';
+import MemberPhotoEditor, { MemberAvatar } from '@/components/members/MemberPhotoEditor';
 import TransactionModeDialog from '@/components/transactions/TransactionModeDialog';
 import Link from 'next/link';
 
@@ -59,6 +61,7 @@ export default function MemberDetailPage() {
   const { id } = useParams();
   const { rememberMember } = useMembersData();
   const toast = useToast();
+  const { hasPermission } = usePermissions();
   const [member, setMember] = useState(null);
   const [memberFields, setMemberFields] = useState([]);
   const [memberDocuments, setMemberDocuments] = useState([]);
@@ -433,9 +436,7 @@ export default function MemberDetailPage() {
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-            <Users className="w-6 h-6 text-blue-600" />
-          </div>
+          <MemberAvatar src={member.photo_url} name={displayName} size="h-14 w-14" />
           <div>
             <h1 className="text-2xl font-bold text-foreground">{displayName}</h1>
             <p className="text-sm text-muted-foreground font-mono">{member.membership_number}</p>
@@ -505,6 +506,7 @@ export default function MemberDetailPage() {
       {/* === PROFILE TAB === */}
       {activeTab === 'Profile' && (
         <div className="space-y-4">
+          {hasPermission('members.manage') && <section className="rounded-xl border border-border bg-card p-5"><h3 className="mb-3 font-semibold text-foreground">Member photo</h3><MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))} /></section>}
           {member.profile_incomplete && <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
             This profile needs an update. Missing: {[...(member.missing_required_fields || []), ...(member.missing_required_documents || [])].join(', ')}
           </div>}
@@ -794,6 +796,7 @@ export default function MemberDetailPage() {
       {/* === ACCOUNTS TAB === */}
       {activeTab === 'Accounts' && (
         <div className="bg-card border border-border rounded-xl p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3"><div className="flex items-center gap-3"><MemberAvatar src={member.photo_url} name={displayName} size="h-10 w-10"/><div><p className="text-xs text-muted-foreground">Account owner</p><p className="text-sm font-medium text-foreground">{displayName}</p></div></div>{hasPermission('members.manage') && <MemberPhotoEditor memberId={id} name={displayName} photoUrl={member.photo_url} compact showAvatar={false} onPhotoChange={(photoUrl) => setMember((current) => ({ ...current, photo_url: photoUrl }))}/>}</div>
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-foreground">Member Accounts ({accounts.length})</h3>
             <button onClick={() => setShowNewAccount(!showNewAccount)}

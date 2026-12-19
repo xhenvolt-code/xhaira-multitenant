@@ -27,8 +27,13 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404, ...PRIVATE_NO_STORE });
     }
 
+    const member = memberResult.rows[0];
+    const hasPrivatePhoto = Boolean(member.photo_public_id);
+    for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete member[key];
+    member.photo_url = hasPrivatePhoto ? `/api/members/${id}/photo` : member.photo_url;
+
     const fields = await getMemberFields(perm.auth.organizationId);
-    const missingRequiredFields = getMissingRequiredMemberFields(fields, memberResult.rows[0]);
+    const missingRequiredFields = getMissingRequiredMemberFields(fields, member);
     const requiredDocuments = await query(`SELECT dc.label FROM member_document_type_configs dc
       WHERE dc.organization_id = $2 AND dc.is_enabled AND dc.is_required AND NOT EXISTS
         (SELECT 1 FROM member_documents md WHERE md.organization_id = $2 AND md.member_id = $1 AND md.document_key = dc.document_key)`,
@@ -37,7 +42,7 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       success: true,
       data: {
-        ...memberResult.rows[0],
+        ...member,
         missing_required_fields: missingRequiredFields,
         profile_incomplete: missingRequiredFields.length > 0 || missingDocuments.length > 0,
         missing_required_documents: missingDocuments,
@@ -159,6 +164,9 @@ export async function PUT(request, { params }) {
     );
 
     const member = result.rows[0];
+    const hasPrivatePhoto = Boolean(member.photo_public_id);
+    for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete member[key];
+    member.photo_url = hasPrivatePhoto ? `/api/members/${id}/photo` : member.photo_url;
 
     // Audit log
     const changedFields = {};

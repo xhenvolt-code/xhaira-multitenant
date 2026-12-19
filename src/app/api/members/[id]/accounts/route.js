@@ -17,7 +17,9 @@ export async function GET(request, { params }) {
 
     // Verify member exists
     const member = await query(
-      `SELECT id, full_name FROM members WHERE id = $1 AND organization_id = $2`,
+      `SELECT id, full_name,
+              CASE WHEN photo_public_id IS NOT NULL THEN '/api/members/' || id || '/photo' ELSE photo_url END AS photo_url
+         FROM members WHERE id = $1 AND organization_id = $2`,
       [id, perm.auth.organizationId]
     );
     if (member.rows.length === 0) {
