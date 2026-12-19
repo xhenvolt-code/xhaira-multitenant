@@ -427,14 +427,14 @@ export default function MemberDetailPage() {
     : member.full_name;
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       {/* Back link */}
       <Link href="/app/members" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> Back to Members
       </Link>
 
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3">
           <MemberAvatar src={member.photo_url} name={displayName} size="h-14 w-14" />
           <div>
@@ -482,13 +482,13 @@ export default function MemberDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-border">
-        <div className="flex gap-0">
+      <div className="overflow-x-auto border-b border-border">
+        <div className="flex min-w-max gap-0">
           {TABS.map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+              className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab
                   ? 'border-blue-600 text-blue-600'
                   : 'border-transparent text-muted-foreground hover:text-foreground'

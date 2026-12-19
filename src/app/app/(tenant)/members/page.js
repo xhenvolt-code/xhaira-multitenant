@@ -163,9 +163,9 @@ export default function MembersPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Users className="w-6 h-6 text-blue-500" />
@@ -173,12 +173,12 @@ export default function MembersPage() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Manage cooperative members and groups separately</p>
         </div>
-        <div className="flex items-center gap-2">
-          {activeView === 'members' && <Link href="/app/members/trash" className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {activeView === 'members' && <Link href="/app/members/trash" className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted/40 sm:flex-none">
             <Trash2 className="h-4 w-4" /> Trash
           </Link>}
           <button onClick={() => setShowForm(!showForm)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 sm:flex-none">
             <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : activeView === 'members' ? 'New Member' : 'New Group'}
           </button>
         </div>
