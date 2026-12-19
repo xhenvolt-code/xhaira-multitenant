@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query, getPool } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { dispatch } from '@/lib/system-events.js';
@@ -171,7 +172,7 @@ export async function POST(request) {
 export async function DELETE(request) {
   try {
     const auth = await verifyAuth(request);
-    if (!auth || auth.role !== 'superadmin') {
+    if (!auth || !(await canUser(auth, 'org.backups.delete'))) {
       return NextResponse.json({ success: false, error: 'Superadmin access required' }, { status: 403 });
     }
 

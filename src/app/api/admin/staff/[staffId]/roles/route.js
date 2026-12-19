@@ -1,4 +1,6 @@
 /**
+import { isOrganizationSuperadmin } from '@/lib/permissions.js';
+import { canUser } from '@/lib/permissions.js';
  * Organization-scoped staff role assignments.
  */
 import { NextResponse } from 'next/server';
@@ -79,12 +81,12 @@ export async function POST(request, { params }) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'The superadmin role cannot be assigned to staff' }, { status: 403 });
     }
-    if (auth.role !== 'superadmin' && targetRoles.rows.some((role) => role.name === 'admin')) {
+    if (targetRoles.rows.some((role) => role.name === 'admin') && !(await canUser(auth, 'org.roles.assign_privileged'))) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'Only the organization superadmin can assign the admin role' }, { status: 403 });
     }
 
-    if (auth.role !== 'superadmin' && uniqueRoleIds.length > 0) {
+    if (uniqueRoleIds.length > 0 && !(await isOrganizationSuperadmin(auth))) {
       const authority = await client.query(
         `SELECT COALESCE(MAX(r.authority_level), 0) AS max_authority
            FROM public.users u

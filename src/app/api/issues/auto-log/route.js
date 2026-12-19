@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * API: Auto-log Issues
  * POST /api/issues/auto-log
  * 
@@ -133,7 +134,7 @@ export async function POST(request) {
 export async function GET(request) {
   try {
     const user = await getCurrentUser();
-    if (!user || !['superadmin', 'admin'].includes(user.role)) {
+    if (!user || !(await canUser({ userId: user.id, organizationId: user.organizationId, role: user.role, status: user.status }, 'org.issues.manage'))) {
       return Response.json(
         { success: false, error: 'Unauthorized' },
         { status: 403 }

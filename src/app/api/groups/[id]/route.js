@@ -74,11 +74,8 @@ export async function GET(request, { params }) {
 
 export async function PATCH(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.group.update');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') {
-      return NextResponse.json({ success: false, error: 'Only the organization administrator can rename a group' }, { status: 403 });
-    }
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
       const { id } = await params;
       const body = await request.json();
@@ -123,11 +120,8 @@ export async function PATCH(request, { params }) {
 
 export async function DELETE(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.group.delete');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') {
-      return NextResponse.json({ success: false, error: 'Only the organization administrator can remove a group' }, { status: 403 });
-    }
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
       const { id } = await params;
       const client = await getPool().connect();

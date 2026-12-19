@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * GET  /api/auth/sessions       – list active sessions for current user
  * DELETE /api/auth/sessions/:id – revoke a specific session (admin can revoke any)
  */
@@ -40,7 +41,7 @@ export async function DELETE(request) {
   if (sessionId) {
     // Revoke a specific session — only allowed if it belongs to the current user
     // (or the requester is superadmin)
-    const ownerFilter = auth.is_superadmin ? null : auth.userId;
+    const ownerFilter = (await canUser(auth, 'org.sessions.revoke_any')) ? null : auth.userId;
     const ok = await revokeSession(sessionId, ownerFilter);
     if (!ok) return NextResponse.json({ error: 'Session not found or not authorized' }, { status: 404 });
     return NextResponse.json({ success: true, message: 'Session revoked' });

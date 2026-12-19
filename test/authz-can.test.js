@@ -108,3 +108,33 @@ test('serialized form round-trips for the UI', () => {
     assert.equal(can(user, client, key), can(user, effective, key), key);
   }
 });
+
+// Keys that replaced hardcoded `role === 'superadmin'` checks (migration 1004).
+const FORMERLY_SUPERADMIN_ONLY = [
+  'org.diagnostics.view', 'org.diagnostics.manage', 'org.backups.restore.view', 'org.backups.delete',
+  'org.comments.moderate', 'org.approvals.override', 'org.docs.manage', 'org.structure.manage',
+  'org.presence.view_all', 'org.system_logs.view', 'org.system_logs.delete', 'org.sessions.revoke_any',
+  'org.settings.sacco.manage', 'org.roles.assign_privileged', 'org.issues.manage',
+  'finance.accounts.mutate', 'finance.ledger.manual_entry', 'finance.savings.force_withdraw',
+  'members.group.update', 'members.group.delete',
+];
+
+test('former superadmin-only checks: superadmin role keeps them, other roles start without', () => {
+  const superadmin = buildEffectivePermissions({ roleGrants: [], isSuperadmin: true });
+  const manager = buildEffectivePermissions({
+    roleGrants: [{ key: 'finance.manage', scope: 'organization' }, { key: 'roles.manage', scope: 'organization' }],
+  });
+  for (const key of FORMERLY_SUPERADMIN_ONLY) {
+    assert.equal(can(user, superadmin, key), true, key);
+    assert.equal(can(user, manager, key), false, key);
+  }
+});
+
+test('a direct grant (admin-user carry-over) allows exactly that key', () => {
+  const admin = buildEffectivePermissions({
+    roleGrants: [],
+    overrides: [{ key: 'finance.ledger.manual_entry', effect: 'grant', scope: 'organization' }],
+  });
+  assert.equal(can(user, admin, 'finance.ledger.manual_entry'), true);
+  assert.equal(can(user, admin, 'finance.accounts.mutate'), false);
+});

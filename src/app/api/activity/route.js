@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isOrganizationSuperadmin } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { requirePermission, getUserAuthorityLevel, buildAuthorityFilter } from '@/lib/permissions.js';
@@ -11,7 +12,7 @@ export async function GET(request) {
     const { auth } = perm;
 
     // Resolve viewer's authority level — superadmin gets 100
-    const viewerAuthority = auth.role === 'superadmin' ? 100 : await getUserAuthorityLevel(auth.userId);
+    const viewerAuthority = (await isOrganizationSuperadmin(auth)) ? 100 : await getUserAuthorityLevel(auth.userId);
 
     const { searchParams } = new URL(request.url);
     const user_id = searchParams.get('user_id');
@@ -64,7 +65,7 @@ export async function POST(request) {
     let actorAuthorityLevel = 0;
     let actorRoleId = null;
     try {
-      if (auth.role === 'superadmin') {
+      if (await isOrganizationSuperadmin(auth)) {
         actorAuthorityLevel = 100;
       } else {
         const authorityResult = await query(

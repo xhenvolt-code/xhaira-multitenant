@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query, getPool } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { assertAuthorityOver, invalidatePermissionCache, requirePermission } from '@/lib/permissions.js';
@@ -200,7 +201,7 @@ export async function POST(request) {
 
   const authorityBlock = await assertAuthorityOver(auth, role.authority_level ?? 0);
   if (authorityBlock) return authorityBlock;
-  if (['admin', 'superadmin'].includes(role.name) && auth.role !== 'superadmin') {
+  if (['admin', 'superadmin'].includes(role.name) && !(await canUser(auth, 'org.roles.assign_privileged'))) {
     return NextResponse.json({ success: false, error: 'Only the organization superadmin can create administrators.' }, { status: 403 });
   }
   if (role.name === 'superadmin') {

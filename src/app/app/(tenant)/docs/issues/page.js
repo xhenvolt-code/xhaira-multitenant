@@ -31,7 +31,7 @@ const STATUS_CONFIG = {
 };
 
 export default function IssuesPage() {
-  const { user } = usePermissions();
+  const { user, hasPermission } = usePermissions();
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState({});
@@ -64,7 +64,7 @@ export default function IssuesPage() {
     verified: issues.filter(i => i.status === 'verified').length,
   };
 
-  if (user && !user.is_superadmin) {
+  if (user && !hasPermission('org.diagnostics.manage')) {
     return (
       <div className="p-6 text-center text-muted-foreground">
         <Shield className="w-10 h-10 mx-auto mb-3 opacity-40" />

@@ -216,6 +216,59 @@ ON CONFLICT (module, action) DO UPDATE
        is_sensitive = EXCLUDED.is_sensitive,
        replaces = EXCLUDED.replaces;
 
+-- ── Keys that replace hardcoded role checks in code ─────────────────────────
+-- Before: `role === 'superadmin'` (and sometimes `|| role === 'admin'`) in
+-- route code. After: a permission key. The superadmin role passes every
+-- organization key, so superadmin-only checks need no grant. Checks that
+-- also allowed users.role = 'admin' carry over as a direct grant to exactly
+-- those users (see below).
+INSERT INTO public.permissions
+  (module, action, resource, description, name, is_sensitive, allowed_scopes)
+SELECT seed.module, seed.action, split_part(seed.action, '.', 1), seed.description,
+       seed.module || '_' || replace(seed.action, '.', '_'), seed.sensitive, ARRAY['organization']
+  FROM (VALUES
+    ('org',     'diagnostics.view',         'View organization diagnostics (debug endpoint)',            FALSE),
+    ('org',     'diagnostics.manage',       'Update architecture issue records',                         FALSE),
+    ('org',     'backups.restore.view',     'View backup restore information',                           TRUE),
+    ('org',     'backups.delete',           'Delete system backups',                                     TRUE),
+    ('org',     'comments.moderate',        'Edit or delete other people''s comments',                   FALSE),
+    ('org',     'approvals.override',       'View and decide approvals regardless of authority level',  TRUE),
+    ('org',     'docs.manage',              'Create, edit and delete internal documentation',            FALSE),
+    ('org',     'structure.manage',         'Change the organization structure',                         FALSE),
+    ('org',     'presence.view_all',        'See every user''s online status',                           FALSE),
+    ('org',     'system_logs.view',         'View system logs',                                          FALSE),
+    ('org',     'system_logs.delete',       'Delete system logs',                                        TRUE),
+    ('org',     'sessions.revoke_any',      'Revoke any user''s login session',                          TRUE),
+    ('org',     'settings.sacco.manage',    'Change SACCO configuration settings',                       TRUE),
+    ('org',     'roles.assign_privileged',  'Assign the admin role to staff and users',                  TRUE),
+    ('org',     'issues.manage',            'View and update logged system issues',                      FALSE),
+    ('finance', 'accounts.mutate',          'Directly change stored account values',                     TRUE),
+    ('finance', 'ledger.manual_entry',      'Post manual ledger entries',                                TRUE),
+    ('finance', 'savings.force_withdraw',   'Force a savings withdrawal past product rules',             TRUE),
+    ('members', 'group.update',             'Rename organization groups',                                FALSE),
+    ('members', 'group.delete',             'Remove organization groups',                                FALSE)
+  ) AS seed(module, action, description, sensitive)
+ON CONFLICT (module, action) DO UPDATE
+   SET description = EXCLUDED.description,
+       resource = EXCLUDED.resource,
+       is_sensitive = EXCLUDED.is_sensitive,
+       allowed_scopes = EXCLUDED.allowed_scopes;
+
+-- Checks that allowed users.role = 'admin' as well as superadmin: give those
+-- same users a direct grant, so nobody else gains and they lose nothing.
+INSERT INTO public.user_permission_overrides
+  (organization_id, user_id, permission_id, effect, scope, reason)
+SELECT u.organization_id, u.id, p.id, 'grant', 'organization',
+       'Migration 1004: kept access that a users.role = admin check allowed'
+  FROM public.users u
+  JOIN public.permissions p
+    ON (p.module, p.action) IN (
+      ('org', 'backups.restore.view'), ('org', 'structure.manage'), ('org', 'presence.view_all'),
+      ('org', 'system_logs.view'), ('org', 'issues.manage'), ('finance', 'ledger.manual_entry'),
+      ('finance', 'savings.force_withdraw'))
+ WHERE LOWER(u.role) = 'admin' AND u.organization_id IS NOT NULL
+ON CONFLICT (organization_id, user_id, permission_id) DO NOTHING;
+
 -- ── Carry over existing access only ─────────────────────────────────────────
 -- A role that holds a legacy key gets the new keys that replace that exact
 -- check, at organization scope. Nothing else is granted.

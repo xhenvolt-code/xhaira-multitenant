@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * POST /api/admin/users/create
  * 
  * Admin-only endpoint for creating new users
@@ -86,7 +87,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Select an active role belonging to this organization' }, { status: 400 });
     }
 
-    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && auth.role !== 'superadmin')) {
+    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged')))) {
       await logAuthEvent({
         action: 'USER_CREATE_ADMIN_BLOCKED',
         created_by: auth.userId,

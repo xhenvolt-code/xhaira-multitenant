@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * GET    /api/docs/[id]   — Get single doc by ID or slug (includes full content)
  * PUT    /api/docs/[id]   — Update doc (superadmin only, auto-versions)
  * DELETE /api/docs/[id]   — Archive doc (superadmin only)
@@ -48,7 +49,7 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
 
-    if (!auth.is_superadmin) {
+    if (!(await canUser(auth, 'org.docs.manage'))) {
       return NextResponse.json({ success: false, error: 'Superadmin required' }, { status: 403 });
     }
 
@@ -95,7 +96,7 @@ export async function PUT(request, { params }) {
 export async function DELETE(request, { params }) {
   try {
     const auth = await verifyAuth(request);
-    if (!auth || !auth.is_superadmin) {
+    if (!auth || !(await canUser(auth, 'org.docs.manage'))) {
       return NextResponse.json({ success: false, error: 'Superadmin required' }, { status: 403 });
     }
 

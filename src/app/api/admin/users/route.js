@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { isOrganizationSuperadmin } from '@/lib/permissions.js';
+import { canUser } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { assertAuthorityOver, requirePermission, getUserAuthorityLevel, buildAuthorityFilter } from '@/lib/permissions.js';
 import { createUser, hashPassword } from '@/lib/auth.js';
@@ -15,7 +17,7 @@ export async function GET(request) {
 
     // Hierarchy filter: viewer only sees users whose authority_level <= their own
     // Superadmin always gets authority 100 (bypasses filter entirely via 1=1).
-    const viewerAuthority = auth.role === 'superadmin' ? 100 : await withOrganizationRbac(auth, () => getUserAuthorityLevel(auth.userId));
+    const viewerAuthority = (await isOrganizationSuperadmin(auth)) ? 100 : await withOrganizationRbac(auth, () => getUserAuthorityLevel(auth.userId));
     const { clause, params } = buildAuthorityFilter(viewerAuthority, {
       actorAuthorityCol: 'u.authority_level',
       startIdx: 1,
@@ -100,7 +102,7 @@ export async function POST(request) {
     ));
     const selectedRole = selectedRoleResult.rows[0];
     if (!selectedRole) return NextResponse.json({ error: 'Select an active organization role' }, { status: 400 });
-    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && auth.role !== 'superadmin')) {
+    if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged')))) {
       return NextResponse.json({ error: 'You cannot assign this role' }, { status: 403 });
     }
     const authorityBlock = await assertAuthorityOver(auth, selectedRole.authority_level ?? 0);

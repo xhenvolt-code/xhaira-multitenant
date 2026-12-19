@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * GET /api/issues
  * Get all issues with filters
  */
@@ -9,7 +10,7 @@ import { query } from '@/lib/db.js';
 export async function GET(req) {
   try {
     const user = await getCurrentUser();
-    if (!user || !['superadmin', 'admin'].includes(user.role)) {
+    if (!user || !(await canUser({ userId: user.id, organizationId: user.organizationId, role: user.role, status: user.status }, 'org.issues.manage'))) {
       return Response.json({ success: false, error: 'Unauthorized' }, { status: 403 });
     }
 

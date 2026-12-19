@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * Organization-scoped identity integrity diagnostics for the organization owner.
  */
 import { NextResponse } from 'next/server';
@@ -10,7 +11,7 @@ export async function GET(request) {
   const permission = await requirePermission(request, 'users.view');
   if (permission instanceof NextResponse) return permission;
   const { auth } = permission;
-  if (auth.role !== 'superadmin') {
+  if (!(await canUser(auth, 'org.diagnostics.view'))) {
     return NextResponse.json({ error: 'Organization superadmin only' }, { status: 403 });
   }
 

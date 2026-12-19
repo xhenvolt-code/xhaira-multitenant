@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { getPool, query } from '@/lib/db.js';
 import { assertAuthorityOver, requirePermission } from '@/lib/permissions.js';
 import { withOrganizationRbac } from '@/lib/rbac-tenant.js';
@@ -99,7 +100,7 @@ export async function PUT(request, { params }) {
         await client.query('ROLLBACK');
         return NextResponse.json({ success: false, error: 'Select an active organization role' }, { status: 400 });
       }
-      if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && auth.role !== 'superadmin')) {
+      if (selectedRole.name === 'superadmin' || (selectedRole.name === 'admin' && !(await canUser(auth, 'org.roles.assign_privileged')))) {
         await client.query('ROLLBACK');
         return NextResponse.json({ success: false, error: 'You cannot assign this role' }, { status: 403 });
       }

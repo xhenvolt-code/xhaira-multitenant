@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { getPool, query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
 import {
@@ -53,7 +54,7 @@ export async function GET(request) {
       data: result.configurations.rows,
       settlementAccounts: result.settlementAccounts.rows,
       reconciliationAccounts: result.reconciliationAccounts.rows,
-      canManage: perm.auth.role === 'superadmin',
+      canManage: await canUser(perm.auth, 'org.settings.sacco.manage'),
     });
   } catch (error) {
     console.error('[Config] GET error:', error.message);
@@ -66,7 +67,7 @@ export async function POST(request) {
   try {
     const perm = await requirePermission(request, 'finance.manage');
     if (perm instanceof NextResponse) return perm;
-    if (perm.auth?.role !== 'superadmin') {
+    if (!(await canUser(perm.auth, 'org.settings.sacco.manage'))) {
       return NextResponse.json({ success: false, error: 'Only the organization administrator can change SACCO settings' }, { status: 403 });
     }
     const { auth } = perm;

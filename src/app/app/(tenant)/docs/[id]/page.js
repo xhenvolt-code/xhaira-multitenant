@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { query } from '@/lib/db.js';
 import { getCurrentUser } from '@/lib/current-user.js';
+import { canUser } from '@/lib/permissions.js';
 import { BookOpen, ChevronLeft, Clock, Tag, Globe, Lock } from 'lucide-react';
 
 export async function generateMetadata({ params }) {
@@ -13,6 +14,9 @@ export async function generateMetadata({ params }) {
 export default async function DocDetailPage({ params }) {
   const { id } = await params;
   const user = await getCurrentUser();
+  const canManageDocs = user
+    ? await canUser({ userId: user.id, organizationId: user.organizationId, role: user.role, status: user.status }, 'org.docs.manage')
+    : false;
 
   const result = await query(
     `SELECT d.*, u.name AS author_name
@@ -81,7 +85,7 @@ export default async function DocDetailPage({ params }) {
                   )}
                 </div>
               </div>
-              {user?.is_superadmin && (
+              {canManageDocs && (
                 <Link
                   href={`/app/docs/${doc.id}/edit`}
                   className="text-xs px-3 py-1.5 border rounded-lg hover:bg-accent transition-colors"

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { requirePermission } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 
@@ -48,7 +49,7 @@ export async function POST(request) {
     const { account_id, old_value, new_value, reason } = await request.json();
 
     // SUPERADMIN ONLY
-    if (!perm.isSuperadmin) {
+    if (!(await canUser(perm.auth, 'finance.accounts.mutate'))) {
       return NextResponse.json(
         { error: 'Only superadmin can mutate account values' },
         { status: 403 }

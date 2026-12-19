@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * GET /api/org/structure - Get full org tree or flat list
  * POST /api/org/structure - Create new org node
  */
@@ -72,7 +73,7 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const auth = await verifyAuth(request);
-    if (!auth || (auth.role !== 'superadmin' && auth.role !== 'admin')) {
+    if (!auth || !(await canUser(auth, 'org.structure.manage'))) {
       return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
     }
 

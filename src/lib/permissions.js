@@ -240,6 +240,20 @@ export async function canUser(auth, key, context) {
 }
 
 /**
+ * Whether the user holds the organization superadmin role. Use this only for
+ * authority-level rules (e.g. "superadmin outranks everyone"); for "may this
+ * user do X" use canUser / requirePermission with a permission key instead.
+ */
+export async function isOrganizationSuperadmin(auth) {
+  if (!auth?.userId || !auth.organizationId) return false;
+  if (auth.role === 'superadmin') return true;
+  return runWithOrganizationContext(auth.organizationId, async () => {
+    const effective = await getEffectivePermissions(auth.userId);
+    return effective.isSuperadmin === true;
+  });
+}
+
+/**
  * Check if user has a specific permission via cached RBAC
  * @param {string} userId - User UUID
  * @param {string} module - Module name (e.g., 'finance')

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { canUser } from '@/lib/permissions.js';
 import { query } from '@/lib/db.js';
 import { verifyAuth } from '@/lib/auth-utils.js';
 import { dispatch } from '@/lib/system-events.js';
@@ -126,7 +127,7 @@ export async function PATCH(request) {
     // Only author can edit their own comment
     const existing = await query(`SELECT author_id FROM record_comments WHERE id = $1`, [id]);
     if (!existing.rows[0]) return NextResponse.json({ success: false, error: 'Comment not found' }, { status: 404 });
-    if (existing.rows[0].author_id !== auth.userId && auth.role !== 'superadmin') {
+    if (existing.rows[0].author_id !== auth.userId && !(await canUser(auth, 'org.comments.moderate'))) {
       return NextResponse.json({ success: false, error: 'You can only edit your own comments' }, { status: 403 });
     }
 
@@ -158,7 +159,7 @@ export async function DELETE(request) {
     // Only author or superadmin can delete
     const existing = await query(`SELECT author_id FROM record_comments WHERE id = $1`, [id]);
     if (!existing.rows[0]) return NextResponse.json({ success: false, error: 'Comment not found' }, { status: 404 });
-    if (existing.rows[0].author_id !== auth.userId && auth.role !== 'superadmin') {
+    if (existing.rows[0].author_id !== auth.userId && !(await canUser(auth, 'org.comments.moderate'))) {
       return NextResponse.json({ success: false, error: 'You can only delete your own comments' }, { status: 403 });
     }
 

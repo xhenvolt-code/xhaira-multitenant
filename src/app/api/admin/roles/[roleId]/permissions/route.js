@@ -23,7 +23,8 @@ export async function GET(request, { params }) {
       );
       if (!role.rows[0]) return NextResponse.json({ success: false, error: 'Role not found' }, { status: 404 });
       const result = await query(
-        `SELECT p.id, p.module, p.action, p.description, p.name, p.route_path, p.method
+        `SELECT p.id, p.module, p.action, p.description, p.name, p.route_path, p.method,
+                COALESCE(to_jsonb(rp)->>'scope', 'organization') AS scope
            FROM public.role_permissions rp
            JOIN public.permissions p ON p.id = rp.permission_id
           WHERE rp.role_id = $1 AND rp.organization_id = $2
@@ -109,9 +110,12 @@ export async function PATCH(request, { params }) {
   try { body = await request.json(); } catch {
     return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400 });
   }
-  const { permission_id: permissionId, enabled } = body;
+  const { permission_id: permissionId, enabled, scope } = body;
   if (typeof permissionId !== 'string' || !UUID_PATTERN.test(permissionId) || typeof enabled !== 'boolean') {
     return NextResponse.json({ success: false, error: 'permission_id and enabled are required' }, { status: 400 });
+  }
+  if (scope !== undefined && !['own', 'department', 'organization'].includes(scope)) {
+    return NextResponse.json({ success: false, error: 'scope must be own, department or organization' }, { status: 400 });
   }
 
   const client = await withOrganizationRbac(auth, () => getPool().connect());
@@ -130,15 +134,31 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ success: false, error: 'System role permissions are managed by the application' }, { status: 400 });
     }
     const permissionResult = await client.query(
-      'SELECT id FROM public.permissions WHERE id = $1',
+      "SELECT p.id, p.module, p.action, to_jsonb(p)->'allowed_scopes' AS allowed_scopes FROM public.permissions p WHERE p.id = $1",
       [permissionId]
     );
     if (!permissionResult.rows[0]) {
       await client.query('ROLLBACK');
       return NextResponse.json({ success: false, error: 'Permission not found' }, { status: 404 });
     }
+    if (String(permissionResult.rows[0].module).toLowerCase() === 'platform') {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ success: false, error: 'Platform permissions cannot be granted inside an organization' }, { status: 400 });
+    }
+    const allowedScopes = permissionResult.rows[0].allowed_scopes;
+    if (scope && Array.isArray(allowedScopes) && !allowedScopes.includes(scope)) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ success: false, error: `This permission can only be granted with scope: ${allowedScopes.join(', ')}` }, { status: 400 });
+    }
 
-    if (enabled) {
+    if (enabled && scope) {
+      await client.query(
+        `INSERT INTO public.role_permissions (role_id, permission_id, organization_id, scope)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (role_id, permission_id) DO UPDATE SET scope = EXCLUDED.scope`,
+        [roleId, permissionId, auth.organizationId, scope]
+      );
+    } else if (enabled) {
       await client.query(
         `INSERT INTO public.role_permissions (role_id, permission_id, organization_id)
          VALUES ($1, $2, $3) ON CONFLICT (role_id, permission_id) DO NOTHING`,
@@ -157,11 +177,11 @@ export async function PATCH(request, { params }) {
       action: enabled ? 'permission_granted' : 'permission_revoked',
       entityType: 'role',
       entityId: roleId,
-      details: { permissionId, roleName: roleResult.rows[0].name },
+      details: { permissionId, scope: scope ?? null, roleName: roleResult.rows[0].name },
       ...extractRbacMetadata(request),
     }));
     invalidateAllPermissionCaches();
-    return NextResponse.json({ success: true, enabled });
+    return NextResponse.json({ success: true, enabled, scope: enabled ? (scope ?? null) : null });
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (rollbackError) {
       console.error('Failed to roll back role permission toggle:', rollbackError);

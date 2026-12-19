@@ -1,4 +1,5 @@
 /**
+import { canUser } from '@/lib/permissions.js';
  * GET /api/presence/status?userId=<uuid>   → single user status
  * GET /api/presence/status                 → all online users (admin only)
  *
@@ -51,7 +52,7 @@ export async function GET(request) {
     }
 
     // All users – only admins can see this
-    if (!user.is_superadmin && user.role !== 'admin') {
+    if (!(await canUser(user, 'org.presence.view_all'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

@@ -7,7 +7,7 @@ import { fetchWithAuth } from '@/lib/fetch-client';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 
 export default function DocsHomePage() {
-  const { user } = usePermissions();
+  const { user, hasPermission } = usePermissions();
   const [dbDocs, setDbDocs] = useState([]);
 
   useEffect(() => {
@@ -241,8 +241,8 @@ export default function DocsHomePage() {
           </div>
         )}
 
-        {/* System Issues (superadmin only) */}
-        {user?.is_superadmin && (
+        {/* System Issues (org.diagnostics.manage) */}
+        {hasPermission('org.diagnostics.manage') && (
           <div className="mb-12">
             <div className="flex items-center gap-3 mb-4">
               <AlertTriangle className="w-5 h-5 text-amber-500" />
