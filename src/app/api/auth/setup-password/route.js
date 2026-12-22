@@ -11,7 +11,7 @@
 import { NextResponse } from 'next/server.js';
 import { cookies } from 'next/headers.js';
 import { getSession } from '@/lib/session.js';
-import { hashPassword } from '@/lib/auth.js';
+import { comparePassword, hashPassword } from '@/lib/auth.js';
 import { passwordProblem } from '@/lib/password-rules.js';
 import { query } from '@/lib/db.js';
 import { logAuthEvent, extractRequestMetadata } from '@/lib/audit.js';
@@ -39,7 +39,7 @@ export async function POST(request) {
 
     // Confirm the user still has the reset flag set
     const userResult = await query(
-      'SELECT id, must_reset_password, status FROM users WHERE id = $1',
+      'SELECT id, must_reset_password, status, password_hash FROM users WHERE id = $1',
       [userId]
     );
     const user = userResult.rows[0];
@@ -57,6 +57,11 @@ export async function POST(request) {
 
     const problem = passwordProblem(newPassword);
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+
+    // Whoever issued the temporary password knows it, so it cannot be kept.
+    if (await comparePassword(newPassword, user.password_hash)) {
+      return NextResponse.json({ error: 'Choose a password different from the temporary one.' }, { status: 400 });
+    }
 
     const passwordHash = await hashPassword(newPassword);
 

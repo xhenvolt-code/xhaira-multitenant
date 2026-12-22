@@ -23,6 +23,11 @@ Search institutions and see their members, accounts and activity.
 
 1. Open an institution to see balances for each account.
 2. To suspend or reactivate it, enter the required reason. Suspending signs everyone out and keeps all data.
+3. If the superadmin forgot their password, use "Superadmin forgot their password" on the same page. Call them on a number you already know first.
+
+Good to know:
+
+- A reset and its reason appear in the institution’s own audit log and in the platform audit trail.
 
 ### Transaction monitoring
 
@@ -182,9 +187,3 @@ What to do: Check them against the MarzPay statement before correcting the books
 Problem: The function that marks late instalments exists, but nothing calls it.
 
 What to do: Schedule it daily.
-
-### No password recovery
-
-Problem: Users can change a password they know, but nobody can reset a forgotten one from the app.
-
-What to do: Build an administrator reset that sets a temporary password.

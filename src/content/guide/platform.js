@@ -7,7 +7,7 @@ export const platformGuide = [
     title: 'Running the platform',
     articles: [
       { id: 'access', title: 'Platform access', route: '/app/platform/administrators', status: 'works', summary: 'Platform administrators are separate from organization users and have their own sign-in at /app/platform/login.', steps: ['Viewer and Analyst can only read. Super admin can move money, suspend institutions and use the SQL console.', 'Add an administrator under Platform administrators. Keep super admins to very few people.'] },
-      { id: 'institutions', title: 'Institutions', route: '/app/platform/institutions', status: 'works', summary: 'Search institutions and see their members, accounts and activity.', steps: ['Open an institution to see balances for each account.', 'To suspend or reactivate it, enter the required reason. Suspending signs everyone out and keeps all data.'] },
+      { id: 'institutions', title: 'Institutions', route: '/app/platform/institutions', status: 'works', summary: 'Search institutions and see their members, accounts and activity.', steps: ['Open an institution to see balances for each account.', 'To suspend or reactivate it, enter the required reason. Suspending signs everyone out and keeps all data.', 'If the superadmin forgot their password, use "Superadmin forgot their password" on the same page. Call them on a number you already know first.'], notes: ['A reset and its reason appear in the institution’s own audit log and in the platform audit trail.'] },
       { id: 'monitoring', title: 'Transaction monitoring', route: '/app/platform/transactions', status: 'works', summary: 'Deposits and withdrawals across all institutions. Filter by date, institution, type, method and status, or export CSV.', notes: ['Volume is money moved, not income.'] },
       { id: 'audit', title: 'Audit trail', route: '/app/platform/audit', status: 'works', summary: 'Append-only record of platform sign-ins, institution changes and money moves.' },
     ],
@@ -38,5 +38,4 @@ export const platformIssues = [
   { id: 'approver', title: 'Two-person approval', route: '/app/platform/funding', problem: 'Funding approval needs a second super admin, and there is only one.', workaround: 'Add a trusted second super admin once the funding page is repaired.' },
   { id: 'old-charges', title: 'Old payouts without a recorded charge', problem: 'BUGADDE has 7 older payouts whose MarzPay charge was never recorded, and 14 items to review.', workaround: 'Check them against the MarzPay statement before correcting the books.' },
   { id: 'loan-overdue', title: 'Overdue loans are never marked', problem: 'The function that marks late instalments exists, but nothing calls it.', workaround: 'Schedule it daily.' },
-  { id: 'password', title: 'No password recovery', problem: 'Users can change a password they know, but nobody can reset a forgotten one from the app.', workaround: 'Build an administrator reset that sets a temporary password.' },
 ];

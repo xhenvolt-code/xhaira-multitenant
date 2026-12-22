@@ -36,7 +36,7 @@ Accounts are created by your administrator. You are signed out after 60 minutes 
 
 Good to know:
 
-- Forgotten passwords cannot be recovered yet. See "Known issues".
+- Forgot your password? Ask your superadmin to reset it in Admin > Users. If you are the superadmin, contact Xhaira support.
 
 ### Why a menu or button is missing
 
@@ -560,9 +560,11 @@ People who can sign in.
 
 1. Admin > Users > Create User.
 2. Edit a user to change their role or status. Suspend someone who should not sign in for now.
+3. If someone forgot their password, click the key icon beside their name and choose Reset password. Copy the temporary password and give it to them privately: it is shown only once, and they must replace it when they sign in.
 
 Good to know:
 
+- Before resetting a password, make sure it is really that person asking. You can only reset users with a lower authority level than yours, and never a superadmin.
 - Deleting a user cannot be undone. Suspending is safer when someone leaves, because their name stays on past records.
 
 ### Roles and permissions
@@ -692,11 +694,11 @@ Check "Known issues" first. Otherwise send support the page address, the time, w
 
 ## Known issues
 
-### Forgotten password
+### Changing your email address
 
-Problem: There is no "forgot password" link, and an administrator cannot reset a password for you. Your email address cannot be changed either.
+Problem: The email you sign in with cannot be changed in the app.
 
-What to do: Keep your password somewhere safe. If you are locked out, contact Xhaira support.
+What to do: Ask an administrator to create a new user with the correct email, then suspend the old one.
 
 ### Messages
 

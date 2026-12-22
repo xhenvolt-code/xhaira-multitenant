@@ -3,7 +3,7 @@
  * Remove an entry in the same commit that fixes it, then run `npm run docs:build`.
  */
 export const knownIssues = [
-  { id: 'forgot-password', title: 'Forgotten password', route: '/app/settings', problem: 'There is no "forgot password" link, and an administrator cannot reset a password for you. Your email address cannot be changed either.', workaround: 'Keep your password somewhere safe. If you are locked out, contact Xhaira support.' },
+  { id: 'change-email', title: 'Changing your email address', route: '/app/settings', problem: 'The email you sign in with cannot be changed in the app.', workaround: 'Ask an administrator to create a new user with the correct email, then suspend the old one.' },
   { id: 'messages', title: 'Messages', route: '/app/communication', problem: 'Conversations cannot be started or loaded.', workaround: 'Use phone, email or WhatsApp.' },
   { id: 'approvals', title: 'Admin approvals', route: '/app/admin/approvals', problem: 'Approval requests cannot be loaded or decided.', workaround: 'Loans and assistance are approved on their own pages, and those work.' },
   { id: 'backups', title: 'Backups', route: '/app/admin/backups', problem: 'Backups cannot be created, checked or restored from this page.', workaround: 'Do not rely on this page. Ask Xhaira support about backups, and export important registers yourself.' },

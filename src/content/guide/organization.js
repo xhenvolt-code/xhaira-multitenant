@@ -37,7 +37,7 @@ export const organizationGuide = [
           'To correct your name, change it under Profile on the same page and click Save Profile.',
           'To see where you are signed in, open Settings > Active Sessions. Revoke a device you do not recognise, or choose "Sign out of all other devices".',
         ],
-        notes: ['Forgotten passwords cannot be recovered yet. See "Known issues".'],
+        notes: ['Forgot your password? Ask your superadmin to reset it in Admin > Users. If you are the superadmin, contact Xhaira support.'],
       },
       {
         id: 'menu', title: 'Why a menu or button is missing', status: 'works',
@@ -383,8 +383,8 @@ export const organizationGuide = [
       {
         id: 'users', title: 'Users', route: '/app/admin/users', status: 'works', permission: 'View / create / update / delete users',
         summary: 'People who can sign in.',
-        steps: ['Admin > Users > Create User.', 'Edit a user to change their role or status. Suspend someone who should not sign in for now.'],
-        notes: ['Deleting a user cannot be undone. Suspending is safer when someone leaves, because their name stays on past records.'],
+        steps: ['Admin > Users > Create User.', 'Edit a user to change their role or status. Suspend someone who should not sign in for now.', 'If someone forgot their password, click the key icon beside their name and choose Reset password. Copy the temporary password and give it to them privately: it is shown only once, and they must replace it when they sign in.'],
+        notes: ['Before resetting a password, make sure it is really that person asking. You can only reset users with a lower authority level than yours, and never a superadmin.', 'Deleting a user cannot be undone. Suspending is safer when someone leaves, because their name stays on past records.'],
       },
       {
         id: 'roles', title: 'Roles and permissions', route: '/app/admin/role-permissions', status: 'works', permission: 'Manage roles',

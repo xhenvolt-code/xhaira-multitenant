@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Users, Shield, ShieldCheck, Edit, X, Check, UserX, UserCheck, Search, ChevronDown, MoreVertical, Trash2, Plus } from 'lucide-react';
+import { Users, Shield, ShieldCheck, Edit, X, Check, UserX, UserCheck, Search, ChevronDown, MoreVertical, Trash2, Plus, KeyRound } from 'lucide-react';
+import TemporaryPassword from '@/components/admin/TemporaryPassword';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 import { CreateUserModal } from '@/components/admin/CreateUserModal';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useToast } from '@/components/ui/Toast';
@@ -33,7 +35,12 @@ export default function AdminUsersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [resetUser, setResetUser] = useState(null);
+  const [resetting, setResetting] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState('');
   const toast = useToast();
+  const { user: currentUser, hasPermission } = usePermissions();
+  const canReset = (target) => hasPermission('users.update') && target.role !== 'superadmin' && target.id !== currentUser?.id;
 
   useEffect(() => {
     fetchUsers();
@@ -64,6 +71,18 @@ export default function AdminUsersPage() {
       });
       if ((await res.json()).success) { toast.success('User updated'); setEditUser(null); fetchUsers(); }
     } catch (err) { console.error(err); } finally { setSaving(false); }
+  };
+
+  const closeReset = () => { setResetUser(null); setTemporaryPassword(''); };
+
+  const resetPassword = async () => {
+    setResetting(true);
+    try {
+      const res = await fetchWithAuth(`/api/admin/users/${resetUser.id}/reset-password`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'The password could not be reset');
+      setTemporaryPassword(data.data.temporaryPassword);
+    } catch (err) { toast.error(err.message); } finally { setResetting(false); }
   };
 
   const deleteUser = async (userId) => {
@@ -191,6 +210,24 @@ export default function AdminUsersPage() {
         </div>
       )}
 
+      {/* Reset Password Modal: closes only by button, because the password is shown once */}
+      {resetUser && (
+        <div role="dialog" aria-modal="true" aria-labelledby="reset-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-background text-foreground border border-border rounded-xl p-6 max-w-md w-full space-y-4">
+            <h2 id="reset-title" className="text-lg font-semibold">Reset password</h2>
+            {temporaryPassword
+              ? <TemporaryPassword password={temporaryPassword} person={resetUser.email} />
+              : <p className="text-sm text-muted-foreground">Give <strong>{resetUser.name || resetUser.email}</strong> a temporary password? Their current password stops working and they are signed out everywhere.</p>}
+            <div className="flex gap-3 justify-end">
+              <button type="button" onClick={closeReset} disabled={resetting} className="px-4 py-2 rounded-lg text-sm font-medium bg-muted disabled:opacity-50">{temporaryPassword ? 'Done' : 'Cancel'}</button>
+              {!temporaryPassword && (
+                <button type="button" onClick={resetPassword} disabled={resetting} className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground disabled:opacity-50">{resetting ? 'Resetting…' : 'Reset password'}</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Edit Panel */}
       {editUser && (
         <div className="bg-muted/50 dark:bg-white/[0.04] border border-border dark:border-white/[0.10] rounded-xl p-5 space-y-4">
@@ -259,7 +296,7 @@ export default function AdminUsersPage() {
       ) : (
         <div className="bg-muted/50 dark:bg-white/[0.04] border border-border dark:border-white/[0.10] rounded-xl overflow-hidden">
           {/* Table Header */}
-          <div className="hidden sm:grid sm:grid-cols-[1fr_120px_100px_140px_60px] px-5 py-3 bg-muted/50 dark:bg-white/[0.04] border-b border-border dark:border-white/[0.10] text-xs text-muted-foreground uppercase tracking-wider">
+          <div className="hidden sm:grid sm:grid-cols-[1fr_120px_100px_140px_110px] px-5 py-3 bg-muted/50 dark:bg-white/[0.04] border-b border-border dark:border-white/[0.10] text-xs text-muted-foreground uppercase tracking-wider">
             <span>User</span>
             <span>Role</span>
             <span>Status</span>
@@ -271,7 +308,7 @@ export default function AdminUsersPage() {
           {filteredUsers.map((u) => (
             <div
               key={u.id}
-              className="grid grid-cols-1 sm:grid-cols-[1fr_120px_100px_140px_60px] items-center px-5 py-4 border-b border-border dark:border-white/[0.10] last:border-b-0 hover:bg-muted/50 dark:bg-white/[0.04] transition-colors"
+              className="grid grid-cols-1 sm:grid-cols-[1fr_120px_100px_140px_110px] items-center px-5 py-4 border-b border-border dark:border-white/[0.10] last:border-b-0 hover:bg-muted/50 dark:bg-white/[0.04] transition-colors"
             >
               {/* User info */}
               <div className="flex items-center gap-3">
@@ -308,6 +345,16 @@ export default function AdminUsersPage() {
 
               {/* Actions */}
               <div className="mt-2 sm:mt-0 flex justify-end gap-1">
+                {canReset(u) && (
+                  <button
+                    onClick={() => setResetUser(u)}
+                    className="p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    title="Reset password"
+                    aria-label={`Reset password for ${u.name || u.email}`}
+                  >
+                    <KeyRound size={14} />
+                  </button>
+                )}
                 <button
                   onClick={() => startEdit(u)}
                   className="p-2 rounded-lg hover:bg-muted dark:bg-white/[0.06] text-muted-foreground hover:text-foreground transition-colors"
