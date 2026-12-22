@@ -111,8 +111,8 @@ export async function POST(request) {
              (organization_id,id,activity_number,programme_id,project_id,title,activity_type,
               description,scheduled_on,starts_at,ends_at,location,status,follow_up_required,
               follow_up_on,created_by,updated_by,completed_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10::time,$11::time,$12,$13,$14,$15::date,$16,$16,
-                  CASE WHEN $13='completed' THEN NOW() ELSE NULL END)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10::time,$11::time,$12,$13::text,$14,$15::date,$16,$16,
+                  CASE WHEN $13::text='completed' THEN NOW() ELSE NULL END)
            RETURNING *`,
           [permission.auth.organizationId,id,number,programmeId||null,projectId||null,title,type,
             String(body.description||'').trim()||null,scheduledOn,startsAt,endsAt,String(body.location||'').trim()||null,
@@ -120,7 +120,7 @@ export async function POST(request) {
         );
         await client.query(
           `INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-           VALUES($1,$2,'activity.create','activity',$3,jsonb_build_object('activity_number',$4,'activity_type',$5))`,
+           VALUES($1,$2,'activity.create','activity',$3,jsonb_build_object('activity_number',$4::text,'activity_type',$5::text))`,
           [permission.auth.organizationId,permission.auth.userId,id,number,type]
         );
         await client.query('COMMIT');

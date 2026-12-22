@@ -61,7 +61,7 @@ export async function POST(request){
       (organization_id,id,assessment_number,beneficiary_id,template_id,template_fields,assessed_on,status,responses,summary,assessed_by)
       VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::date,$8,$9::jsonb,$10,$11) RETURNING *`,
     [org,id,number,beneficiaryId,templateId,JSON.stringify(template.rows[0].fields),assessedOn,status,JSON.stringify(responses),summary,permission.auth.userId]);
-      await client.query(`INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'assessment.create','beneficiary',$3,jsonb_build_object('assessment_number',$4,'status',$5))`,[org,permission.auth.userId,beneficiaryId,number,status]);
+      await client.query(`INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'assessment.create','beneficiary',$3,jsonb_build_object('assessment_number',$4::text,'status',$5::text))`,[org,permission.auth.userId,beneficiaryId,number,status]);
       await client.query('COMMIT');return NextResponse.json({success:true,data:result.rows[0]},{status:201,...noStore});
     }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{await client.release();}
   });}catch(error){console.error('[Community assessments] POST error:',error.message);return NextResponse.json({success:false,error:'Could not save assessment'},{status:500,...noStore});}

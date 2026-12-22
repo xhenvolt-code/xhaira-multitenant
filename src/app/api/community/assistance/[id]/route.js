@@ -63,7 +63,7 @@ export async function PATCH(request, { params }) {
       );
       await client.query(
         `INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-         VALUES($1,$2,$3,'beneficiary',$4,jsonb_build_object('assistance_id',$5::uuid,'approved_amount',$6::numeric,'decision_notes',$7))`,
+         VALUES($1,$2,$3,'beneficiary',$4,jsonb_build_object('assistance_id',$5::uuid,'approved_amount',$6::numeric,'decision_notes',$7::text))`,
         [permission.auth.organizationId, permission.auth.userId, `assistance.${decision}`, record.beneficiary_id, id, decision === 'approved' ? approvedAmount : null, notes]
       );
       await client.query('COMMIT');

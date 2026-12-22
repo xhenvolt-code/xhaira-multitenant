@@ -44,7 +44,7 @@ export async function PATCH(request, { params }) {
     );
     await query(
       `INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-       VALUES($1,$2,'activity.attendance_update','beneficiary',$3,jsonb_build_object('activity_id',$4::uuid,'attendance_status',$5))`,
+       VALUES($1,$2,'activity.attendance_update','beneficiary',$3,jsonb_build_object('activity_id',$4::uuid,'attendance_status',$5::text))`,
       [permission.auth.organizationId,permission.auth.userId,row.beneficiary_id,id,result.rows[0].attendance_status]
     );
     return NextResponse.json({ success: true, data: result.rows[0] }, noStore);

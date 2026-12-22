@@ -213,7 +213,7 @@ export async function POST(request) {
            location_description, education_status, school_name, school_class, photo_url, status,
            registration_date, notes, custom_fields, created_by, updated_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16,
-                 $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, COALESCE($27::date, CURRENT_DATE), $28, $29::jsonb, $30, $30)
+                 $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, COALESCE($28::date, CURRENT_DATE), $29, $30::jsonb, $31, $31)
            RETURNING id, beneficiary_number, first_name, middle_name, last_name, status, education_status,
                    school_name, school_class, registration_date, created_at`,
         [id, auth.organizationId, beneficiaryNumber, firstName, middleName, lastName,

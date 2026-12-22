@@ -91,7 +91,7 @@ export async function POST(request) {
           VALUES($1,$2,$3,$4,$5,$6,$7,$8::date,$9::date,$10,$11) RETURNING *`,
         [org,id,number,beneficiaryId,title,type,priority,openedOn,reviewOn,assignedTo,permission.auth.userId]);
         await client.query(`INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-          VALUES($1,$2,'case.open','case',$3,jsonb_build_object('case_number',$4))`,[org,permission.auth.userId,id,number]);
+          VALUES($1,$2,'case.open','case',$3,jsonb_build_object('case_number',$4::text))`,[org,permission.auth.userId,id,number]);
         await client.query('COMMIT');
         return NextResponse.json({success:true,data:saved.rows[0]},{status:201,...noStore});
       } catch (error) { await client.query('ROLLBACK').catch(()=>{}); throw error; }

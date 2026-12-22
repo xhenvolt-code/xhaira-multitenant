@@ -67,8 +67,8 @@ export async function PATCH(request, { params }) {
     const result = await query(
       `UPDATE public.community_activities
           SET title=$3,description=$4,scheduled_on=$5::date,starts_at=$6::time,ends_at=$7::time,
-              location=$8,status=$9,outcome_summary=$10,follow_up_required=$11,follow_up_on=$12::date,
-              completed_at=CASE WHEN $9='completed' THEN COALESCE(completed_at,NOW()) ELSE NULL END,
+              location=$8,status=$9::text,outcome_summary=$10,follow_up_required=$11,follow_up_on=$12::date,
+              completed_at=CASE WHEN $9::text='completed' THEN COALESCE(completed_at,NOW()) ELSE NULL END,
               updated_by=$13,updated_at=NOW()
         WHERE organization_id=$1 AND id=$2
         RETURNING *`,
@@ -85,7 +85,7 @@ export async function PATCH(request, { params }) {
     );
     await query(
       `INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-       VALUES($1,$2,'activity.update','activity',$3,jsonb_build_object('status',$4))`,
+       VALUES($1,$2,'activity.update','activity',$3,jsonb_build_object('status',$4::text))`,
       [permission.auth.organizationId,permission.auth.userId,id,status]
     );
     return NextResponse.json({ success: true, data: result.rows[0] }, noStore);

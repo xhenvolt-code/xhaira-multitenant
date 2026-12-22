@@ -113,7 +113,7 @@ export async function POST(request) {
         );
         await client.query(
           `INSERT INTO public.community_audit_events(organization_id,actor_user_id,action,entity_type,entity_id,details)
-           VALUES($1,$2,'assistance.request','beneficiary',$5::uuid,jsonb_build_object('assistance_id',$3::uuid,'assistance_number',$4))`,
+           VALUES($1,$2,'assistance.request','beneficiary',$5::uuid,jsonb_build_object('assistance_id',$3::uuid,'assistance_number',$4::text))`,
           [auth.organizationId, auth.userId, id, number, beneficiaryId]
         );
         await client.query('COMMIT');
