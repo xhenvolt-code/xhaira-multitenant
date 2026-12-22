@@ -212,11 +212,10 @@ export const menuItems = [
   // === DOCS ===
   {
     label: 'Docs',
+    // Help text only, no organization data: open to every signed-in user.
     href: '/app/docs',
     icon: BookOpen,
     category: 'sections',
-    module: 'knowledge',
-    permission: 'knowledge.view',
   },
 
   // ═══════════════════════════════════════════════════════════════════════

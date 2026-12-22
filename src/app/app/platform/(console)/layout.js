@@ -13,6 +13,7 @@ const links = [
   ['/app/platform/funding', 'Funding & settlements'],
   ['/app/platform/administrators', 'Platform administrators'],
   ['/app/platform/audit', 'Audit trail'],
+  ['/app/platform/guide', 'Platform guide'],
   ['/app/platform/database-console', 'Database SQL console'],
 ];
 
