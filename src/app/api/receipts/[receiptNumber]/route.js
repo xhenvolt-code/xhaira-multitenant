@@ -5,6 +5,7 @@ import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import QRCode from 'qrcode';
 import { createReceiptVerificationUrl } from '@/lib/receipts/receipt-stamp.js';
 import { getPublicOrigin } from '@/lib/public-origin.js';
+import { receiptTotal } from '@/lib/receipts/receipt-total.js';
 import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -29,13 +30,8 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
     <td>${escapeHtml(line.entry_type || line.direction || '—')}</td>
     <td class="amount">${escapeHtml(formatAmount(line.amount, line.currency))}</td>
   </tr>`).join('');
-  const isDoubleEntry = lines.some((line) => ['DEBIT', 'CREDIT'].includes(line.entry_type));
   const isTransferLedger = type.includes('transfer');
-  const totalLines = isDoubleEntry
-    ? lines.filter((line) => line.entry_type === 'DEBIT')
-    : isTransferLedger ? lines.filter((line) => line.entry_type === 'OUT') : lines;
-  const total = totalLines.reduce((sum, line) => sum + Math.abs(Number(line.amount || 0)), 0);
-  const totalCurrency = totalLines[0]?.currency || lines[0]?.currency || 'UGX';
+  const { total, currency: totalCurrency } = receiptTotal(lines, { isTransfer: isTransferLedger });
   const isOrganizationScope = metadata.transaction_scope === 'organization';
   const principalShown = Number.isSafeInteger(Number(principalMinor))
     ? Number(principalMinor)
@@ -64,7 +60,7 @@ function renderReceipt({ receiptNumber, organization, event, lines, creator, cre
     ? (isOrganizationScope
       ? `<div class="total"><span>Total debited from account</span><span>${escapeHtml(formatAmount(principalShown + chargeMinor, totalCurrency))}</span></div>`
       : '')
-    : `<div class="total"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(formatAmount(total, totalCurrency))}</span></div>`;
+    : `<div class="total"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(lines.length ? formatAmount(total, totalCurrency) : 'Not recorded')}</span></div>`;
   const classificationRow = metadata.classification ? `<div><span>Classification</span>${escapeHtml(metadata.classification)}</div>` : '';
   const installmentRows = installments.map((item) => `<tr><td>Installment ${escapeHtml(item.installment_number)}</td><td>${escapeHtml(item.status)}</td><td class="amount">${escapeHtml(formatAmount(item.paid_amount))}</td></tr>`).join('');
   const phone = organization.contact_phones || '';

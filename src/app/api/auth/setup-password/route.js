@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server.js';
 import { cookies } from 'next/headers.js';
 import { getSession } from '@/lib/session.js';
 import { hashPassword } from '@/lib/auth.js';
+import { passwordProblem } from '@/lib/password-rules.js';
 import { query } from '@/lib/db.js';
 import { logAuthEvent, extractRequestMetadata } from '@/lib/audit.js';
 import { enterOrganizationContext } from '@/lib/organization-context.js';
@@ -54,27 +55,8 @@ export async function POST(request) {
     const body = await request.json();
     const { newPassword } = body;
 
-    if (!newPassword || typeof newPassword !== 'string') {
-      return NextResponse.json({ error: 'newPassword is required' }, { status: 400 });
-    }
-    if (newPassword.length < 8) {
-      return NextResponse.json(
-        { error: 'Password must be at least 8 characters long.' },
-        { status: 400 }
-      );
-    }
-    if (!/[A-Z]/.test(newPassword)) {
-      return NextResponse.json(
-        { error: 'Password must contain at least one uppercase letter.' },
-        { status: 400 }
-      );
-    }
-    if (!/[0-9]/.test(newPassword)) {
-      return NextResponse.json(
-        { error: 'Password must contain at least one number.' },
-        { status: 400 }
-      );
-    }
+    const problem = passwordProblem(newPassword);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     const passwordHash = await hashPassword(newPassword);
 

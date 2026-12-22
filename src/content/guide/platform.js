@@ -38,5 +38,5 @@ export const platformIssues = [
   { id: 'approver', title: 'Two-person approval', route: '/app/platform/funding', problem: 'Funding approval needs a second super admin, and there is only one.', workaround: 'Add a trusted second super admin once the funding page is repaired.' },
   { id: 'old-charges', title: 'Old payouts without a recorded charge', problem: 'BUGADDE has 7 older payouts whose MarzPay charge was never recorded, and 14 items to review.', workaround: 'Check them against the MarzPay statement before correcting the books.' },
   { id: 'loan-overdue', title: 'Overdue loans are never marked', problem: 'The function that marks late instalments exists, but nothing calls it.', workaround: 'Schedule it daily.' },
-  { id: 'password', title: 'No password change', problem: 'The Change Password and Save Profile buttons in organization settings are not connected to anything.', workaround: 'Build the missing endpoints. This is the most urgent gap for security.' },
+  { id: 'password', title: 'No password recovery', problem: 'Users can change a password they know, but nobody can reset a forgotten one from the app.', workaround: 'Build an administrator reset that sets a temporary password.' },
 ];

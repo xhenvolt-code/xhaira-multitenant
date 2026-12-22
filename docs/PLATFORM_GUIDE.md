@@ -183,8 +183,8 @@ Problem: The function that marks late instalments exists, but nothing calls it.
 
 What to do: Schedule it daily.
 
-### No password change
+### No password recovery
 
-Problem: The Change Password and Save Profile buttons in organization settings are not connected to anything.
+Problem: Users can change a password they know, but nobody can reset a forgotten one from the app.
 
-What to do: Build the missing endpoints. This is the most urgent gap for security.
+What to do: Build an administrator reset that sets a temporary password.

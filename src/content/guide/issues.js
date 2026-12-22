@@ -3,8 +3,7 @@
  * Remove an entry in the same commit that fixes it, then run `npm run docs:build`.
  */
 export const knownIssues = [
-  { id: 'change-password', title: 'Changing your password', route: '/app/settings', problem: 'The Change Password button in Settings does nothing, and there is no "forgot password" link.', workaround: 'Your password has not changed, even if you filled in the form. If someone may know it, ask an administrator to suspend the user, and revoke other devices in Active Sessions.' },
-  { id: 'save-profile', title: 'Saving your own profile', route: '/app/settings', problem: 'Save Profile says "Saved!" but does not save your name or email.', workaround: 'Ask an administrator to correct your details. Saving organization information on the same page does work.' },
+  { id: 'forgot-password', title: 'Forgotten password', route: '/app/settings', problem: 'There is no "forgot password" link, and an administrator cannot reset a password for you. Your email address cannot be changed either.', workaround: 'Keep your password somewhere safe. If you are locked out, contact Xhaira support.' },
   { id: 'messages', title: 'Messages', route: '/app/communication', problem: 'Conversations cannot be started or loaded.', workaround: 'Use phone, email or WhatsApp.' },
   { id: 'approvals', title: 'Admin approvals', route: '/app/admin/approvals', problem: 'Approval requests cannot be loaded or decided.', workaround: 'Loans and assistance are approved on their own pages, and those work.' },
   { id: 'backups', title: 'Backups', route: '/app/admin/backups', problem: 'Backups cannot be created, checked or restored from this page.', workaround: 'Do not rely on this page. Ask Xhaira support about backups, and export important registers yourself.' },
@@ -21,7 +20,7 @@ export const knownIssues = [
 
 export const troubleshooting = [
   { problem: '"Access denied. Required permission: ..."', answer: 'Give the exact permission name in the message to your superadmin, who can switch it on in Permission Manager.' },
-  { problem: 'I was sent back to the sign-in page', answer: 'A session lasts at most 7 days, or someone revoked it. Sign in again. If the page says the service is temporarily unavailable, you are still signed in: wait and retry.' },
+  { problem: 'I was sent back to the sign-in page', answer: 'You are signed out after 60 minutes without activity, after 7 days, or when your password is changed on another device. Sign in again. If the page says the service is temporarily unavailable, you are still signed in: wait and retry.' },
   { problem: 'A MarzPay payment is still pending', answer: 'Do not repeat it. Ask the payer to check their phone, or the recipient to check their balance, then refresh. If it does not settle, contact support with the reference.' },
   { problem: 'The payer did not get a phone prompt', answer: 'Check the number is an MTN or Airtel Uganda number written as 07XXXXXXXX, that the phone is on and that it has enough balance. Start again only after the first attempt shows as failed.' },
   { problem: '"Configure an active UGX MarzPay settlement account"', answer: 'Choose one in Settings > SACCO Configuration.' },

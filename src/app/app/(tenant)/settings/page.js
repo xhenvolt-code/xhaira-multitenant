@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Save, User, Lock, Bell, DollarSign, Palette, ChevronRight, Landmark, Building2, Banknote, Sparkles, Loader2 } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { usePermissions } from '@/components/providers/PermissionProvider';
+import { changePasswordProblem } from '@/lib/password-rules';
 import Link from 'next/link';
 
 export default function SettingsPage() {
@@ -23,6 +24,10 @@ export default function SettingsPage() {
   const [passwordForm, setPasswordForm] = useState({ current: '', newPass: '', confirm: '' });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
   const [organizationLoading, setOrganizationLoading] = useState(false);
   const [organizationSaving, setOrganizationSaving] = useState(false);
   const [organizationSaved, setOrganizationSaved] = useState(false);
@@ -38,7 +43,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     fetchWithAuth('/api/auth/me').then(r => r.json()).then(j => {
-      if (j.success && j.data) { setUser(j.data); setForm({ name: j.data.name || '', email: j.data.email || '' }); }
+      if (j.user) { setUser(j.user); setForm({ name: j.user.name || '', email: j.user.email || '' }); }
     }).catch(() => {});
   }, []);
 
@@ -63,11 +68,44 @@ export default function SettingsPage() {
 
   const saveProfile = async () => {
     setError('');
+    setSaved(false);
+    setProfileSaving(true);
     try {
-      // Profile update would go through a user profile API
+      const response = await fetchWithAuth('/api/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: form.name }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Your profile could not be saved');
+      setForm((current) => ({ ...current, name: result.data.name }));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-    } catch (err) { setError(err.message); }
+      await refreshPermissions();
+    } catch (err) { setError(err.message); } finally { setProfileSaving(false); }
+  };
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordMessage('');
+    const { current, newPass, confirm } = passwordForm;
+    const problem = changePasswordProblem({ currentPassword: current, newPassword: newPass })
+      || (newPass !== confirm ? 'The new passwords do not match.' : null);
+    if (problem) { setPasswordError(problem); return; }
+    setPasswordSaving(true);
+    try {
+      const response = await fetchWithAuth('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: current, newPassword: newPass }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Your password could not be changed');
+      setPasswordForm({ current: '', newPass: '', confirm: '' });
+      const devices = result.data.signedOutDevices;
+      setPasswordMessage(`Password changed.${devices ? ` ${devices} other device${devices === 1 ? ' was' : 's were'} signed out.` : ''}`);
+    } catch (err) { setPasswordError(err.message); } finally { setPasswordSaving(false); }
   };
 
   const saveOrganization = async (event) => {
@@ -376,8 +414,8 @@ export default function SettingsPage() {
           </div>
         )}
         <div className="flex items-center gap-3">
-          <button onClick={saveProfile} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
-            <Save className="w-4 h-4" /> Save Profile
+          <button type="button" onClick={saveProfile} disabled={profileSaving} className="disabled:opacity-60 flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
+            <Save className="w-4 h-4" /> {profileSaving ? 'Saving…' : 'Save Profile'}
           </button>
           {saved && <span className="text-sm text-emerald-600">Saved!</span>}
           {error && <span className="text-sm text-red-600">{error}</span>}
@@ -385,31 +423,36 @@ export default function SettingsPage() {
       </div>
 
       {/* Security */}
-      <div className="bg-card rounded-xl border p-5 space-y-4">
+      <form onSubmit={changePassword} className="bg-card rounded-xl border p-5 space-y-4">
         <div className="flex items-center gap-2 mb-2">
           <Lock className="w-5 h-5 text-muted-foreground" />
           <h2 className="font-semibold text-foreground">Security</h2>
         </div>
         <div className="space-y-3">
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">Current Password</label>
-            <input type="password" value={passwordForm.current} onChange={e => setPasswordForm(f => ({ ...f, current: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
+            <label htmlFor="password-current" className="block text-sm text-muted-foreground mb-1">Current Password</label>
+            <input id="password-current" type="password" required autoComplete="current-password" value={passwordForm.current} onChange={e => setPasswordForm(f => ({ ...f, current: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">New Password</label>
-              <input type="password" value={passwordForm.newPass} onChange={e => setPasswordForm(f => ({ ...f, newPass: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
+              <label htmlFor="password-newPass" className="block text-sm text-muted-foreground mb-1">New Password</label>
+              <input id="password-newPass" type="password" required autoComplete="new-password" value={passwordForm.newPass} onChange={e => setPasswordForm(f => ({ ...f, newPass: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
             </div>
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">Confirm Password</label>
-              <input type="password" value={passwordForm.confirm} onChange={e => setPasswordForm(f => ({ ...f, confirm: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
+              <label htmlFor="password-confirm" className="block text-sm text-muted-foreground mb-1">Confirm Password</label>
+              <input id="password-confirm" type="password" required autoComplete="new-password" value={passwordForm.confirm} onChange={e => setPasswordForm(f => ({ ...f, confirm: e.target.value }))} className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground" />
             </div>
           </div>
         </div>
-        <button className="bg-muted text-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-muted/80 transition">
-          Change Password
-        </button>
-      </div>
+        <p className="text-xs text-muted-foreground">At least 8 characters, with one uppercase letter and one number. Your other devices will be signed out.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={passwordSaving} className="bg-muted text-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-muted/80 transition disabled:opacity-60">
+            {passwordSaving ? 'Changing…' : 'Change Password'}
+          </button>
+          {passwordMessage && <span role="status" className="text-sm text-emerald-600">{passwordMessage}</span>}
+          {passwordError && <span role="alert" className="text-sm text-red-600">{passwordError}</span>}
+        </div>
+      </form>
 
       {/* App Info */}
       <div className="bg-card rounded-xl border p-5">

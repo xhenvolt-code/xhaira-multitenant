@@ -11,6 +11,7 @@ import { isDatabaseConnectionError } from '@/lib/db.js';
 import { logEvent } from '@/lib/xhaira-log.js';
 import { logRouteAccess, extractRequestMetadata } from '@/lib/audit.js';
 import { query } from '@/lib/db.js';
+import { verifyAuth } from '@/lib/auth-utils.js';
 import { getUserPermissions, getUserHierarchyLevel, getUserAuthorityLevel, getEffectivePermissions } from '@/lib/permissions.js';
 import { serializeEffective } from '@/lib/authz/can.js';
 import { enterOrganizationContext, runWithOrganizationContext } from '@/lib/organization-context.js';
@@ -216,5 +217,47 @@ export async function GET(request) {
       { error: 'Internal server error' },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }
     );
+  }
+}
+
+/** PATCH /api/auth/me  { name } — a signed-in user corrects their own name. */
+export async function PATCH(request) {
+  try {
+    const auth = await verifyAuth(request);
+    if (!auth) return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
+
+    const body = await request.json().catch(() => null);
+    const name = typeof body?.name === 'string' ? body.name.replace(/\s+/g, ' ').trim() : '';
+    if (name.length < 2 || name.length > 255) {
+      return NextResponse.json({ success: false, error: 'Enter your name, from 2 to 255 characters.' }, { status: 400 });
+    }
+
+    // The old name is kept in the audit log, in the same statement as the change.
+    const result = await runWithOrganizationContext(auth.organizationId, () => query(
+      `WITH before AS (
+         SELECT id, name FROM users WHERE id = $1 AND organization_id = $2 FOR UPDATE
+       ), changed AS (
+         UPDATE users u SET name = $3::text, updated_at = NOW()
+           FROM before WHERE u.id = before.id
+         RETURNING u.id, u.name, before.name AS old_name
+       ), logged AS (
+         INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, organization_id)
+         SELECT id, 'PROFILE_NAME_CHANGED', 'user', id, jsonb_build_object('from', old_name, 'to', name), $2
+           FROM changed WHERE old_name IS DISTINCT FROM name
+       )
+       SELECT name FROM changed`,
+      [auth.userId, auth.organizationId, name]
+    ));
+    if (!result.rows[0]) return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 });
+    return NextResponse.json({ success: true, data: result.rows[0] }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    if (isSessionUnavailable(error) || isDatabaseConnectionError(error)) {
+      return NextResponse.json(
+        { success: false, error: 'Service temporarily unavailable. Please retry.', code: 'SESSION_UNAVAILABLE' },
+        { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '2' } }
+      );
+    }
+    logEvent('error', 'auth.profile_update_failed', { message: error.message });
+    return NextResponse.json({ success: false, error: 'Your profile could not be saved. Please try again.' }, { status: 500 });
   }
 }

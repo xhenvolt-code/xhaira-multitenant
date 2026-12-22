@@ -29,13 +29,15 @@ export const organizationGuide = [
       },
       {
         id: 'sign-in', title: 'Sign in, sign out and devices', route: '/app/settings/sessions', status: 'works',
-        summary: 'Accounts are created by your administrator. You stay signed in for up to 7 days.',
+        summary: 'Accounts are created by your administrator. You are signed out after 60 minutes without activity, and after 7 days at most.',
         steps: [
           'Open your Xhaira address and sign in with the details your administrator gave you.',
           'The first time, you are asked to replace the temporary password. Use at least 8 characters with one uppercase letter and one number.',
+          'To change your password, open Settings > General > Security and enter the current and new passwords. Your other devices are signed out.',
+          'To correct your name, change it under Profile on the same page and click Save Profile.',
           'To see where you are signed in, open Settings > Active Sessions. Revoke a device you do not recognise, or choose "Sign out of all other devices".',
         ],
-        notes: ['Changing or recovering a password later is not available yet. See "Known issues".'],
+        notes: ['Forgotten passwords cannot be recovered yet. See "Known issues".'],
       },
       {
         id: 'menu', title: 'Why a menu or button is missing', status: 'works',

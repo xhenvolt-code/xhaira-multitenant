@@ -23,18 +23,20 @@ Do these once, in this order. Later screens depend on the earlier ones.
 
 ### Sign in, sign out and devices
 
-Accounts are created by your administrator. You stay signed in for up to 7 days.
+Accounts are created by your administrator. You are signed out after 60 minutes without activity, and after 7 days at most.
 
 - Status: Works
 - Page: `/app/settings/sessions`
 
 1. Open your Xhaira address and sign in with the details your administrator gave you.
 2. The first time, you are asked to replace the temporary password. Use at least 8 characters with one uppercase letter and one number.
-3. To see where you are signed in, open Settings > Active Sessions. Revoke a device you do not recognise, or choose "Sign out of all other devices".
+3. To change your password, open Settings > General > Security and enter the current and new passwords. Your other devices are signed out.
+4. To correct your name, change it under Profile on the same page and click Save Profile.
+5. To see where you are signed in, open Settings > Active Sessions. Revoke a device you do not recognise, or choose "Sign out of all other devices".
 
 Good to know:
 
-- Changing or recovering a password later is not available yet. See "Known issues".
+- Forgotten passwords cannot be recovered yet. See "Known issues".
 
 ### Why a menu or button is missing
 
@@ -654,7 +656,7 @@ Give the exact permission name in the message to your superadmin, who can switch
 
 **I was sent back to the sign-in page**
 
-A session lasts at most 7 days, or someone revoked it. Sign in again. If the page says the service is temporarily unavailable, you are still signed in: wait and retry.
+You are signed out after 60 minutes without activity, after 7 days, or when your password is changed on another device. Sign in again. If the page says the service is temporarily unavailable, you are still signed in: wait and retry.
 
 **A MarzPay payment is still pending**
 
@@ -690,17 +692,11 @@ Check "Known issues" first. Otherwise send support the page address, the time, w
 
 ## Known issues
 
-### Changing your password
+### Forgotten password
 
-Problem: The Change Password button in Settings does nothing, and there is no "forgot password" link.
+Problem: There is no "forgot password" link, and an administrator cannot reset a password for you. Your email address cannot be changed either.
 
-What to do: Your password has not changed, even if you filled in the form. If someone may know it, ask an administrator to suspend the user, and revoke other devices in Active Sessions.
-
-### Saving your own profile
-
-Problem: Save Profile says "Saved!" but does not save your name or email.
-
-What to do: Ask an administrator to correct your details. Saving organization information on the same page does work.
+What to do: Keep your password somewhere safe. If you are locked out, contact Xhaira support.
 
 ### Messages
 
