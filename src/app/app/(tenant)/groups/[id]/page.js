@@ -115,7 +115,6 @@ export default function GroupDetailPage() {
   const canManageMembers = showMembers && can('members.group.update');
   const oneGroupEach = (group.policy?.['groups.cardinality'] ?? 'one') === 'one';
   const groupMember = Boolean(group.group_member_id);
-  const totalBalance = (group.accounts || []).reduce((total, account) => total + Number(account.balance || 0), 0);
   const availableCandidates = candidates.filter((member) => !group.members.some((linked) => linked.id === member.id));
 
   return <div className="mx-auto max-w-5xl space-y-6 p-6">
@@ -142,8 +141,8 @@ export default function GroupDetailPage() {
 
     <section className="grid gap-4 sm:grid-cols-3">
       <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs uppercase text-muted-foreground">Linked members</div><div className="mt-1 text-2xl font-semibold">{group.member_count}</div></div>
-      <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs uppercase text-muted-foreground">Accounts</div><div className="mt-1 text-2xl font-semibold">{group.accounts.length}</div></div>
-      <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs uppercase text-muted-foreground">Total balance</div><div className="mt-1 text-2xl font-semibold">{formatCurrency(totalBalance, 'UGX')}</div></div>
+      <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs uppercase text-muted-foreground">Group accounts</div><div className="mt-1 text-2xl font-semibold">{group.accounts.length}</div></div>
+      <div className="rounded-xl border border-border bg-card p-4"><div className="text-xs uppercase text-muted-foreground">Total balance</div><div className="mt-1 text-2xl font-semibold">{formatCurrency(group.total_balance, 'UGX')}</div><div className="mt-1 text-xs text-muted-foreground">Members {formatCurrency(group.members_balance, 'UGX')} + group accounts {formatCurrency(group.own_balance, 'UGX')}</div></div>
     </section>
 
     {groupMember ? <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
@@ -160,8 +159,10 @@ export default function GroupDetailPage() {
       {group.members.length ? <div className="divide-y divide-border rounded-lg border border-border">
         {group.members.map((member) => <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
           <div><Link href={`/app/members/${member.id}`} className="font-medium text-blue-700 hover:underline">{member.full_name}</Link><div className="text-xs text-muted-foreground">{member.membership_number} · {member.status}</div></div>
-          {canManageMembers && <button onClick={() => removeMember(member.id)} disabled={saving} className="rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Remove from group</button>}
+          <div className="flex items-center gap-3"><span className="text-sm font-medium">{formatCurrency(member.total_balance, 'UGX')}</span>
+          {canManageMembers && <button onClick={() => removeMember(member.id)} disabled={saving} className="rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Remove from group</button>}</div>
         </div>)}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-muted/30 p-3 font-semibold"><span>Members’ total</span><span>{formatCurrency(group.members_balance, 'UGX')}</span></div>
       </div> : <p className="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground">No individual members are linked to this group yet.</p>}
     </section>}
 

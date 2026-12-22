@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
+import { EMPTY_GROUP_BALANCES, getAllGroupsBalance, getGroupBalances } from '@/lib/group-balances.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 export async function GET(request) {
@@ -8,7 +9,7 @@ export async function GET(request) {
     const perm = await requirePermission(request, 'members.view');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
-      const [groups, policies] = await Promise.all([
+      const [groups, policies, balances, allGroupsBalance] = await Promise.all([
         query(`SELECT g.id, COALESCE(m.full_name, g.group_name) AS full_name, g.group_member_id,
                       COUNT(link.member_id) FILTER (WHERE linked_member.trashed_at IS NULL)::int AS member_count
                  FROM member_groups g
@@ -21,9 +22,13 @@ export async function GET(request) {
         query(`SELECT config_key, config_value FROM sacco_configurations
           WHERE organization_id = $1 AND config_key IN
           ('groups.requirement', 'groups.nature', 'groups.cardinality')`, [perm.auth.organizationId]),
+        getGroupBalances(perm.auth.organizationId),
+        getAllGroupsBalance(perm.auth.organizationId),
       ]);
       const policy = Object.fromEntries(policies.rows.map((row) => [row.config_key, row.config_value]));
-      return NextResponse.json({ success: true, data: policy['groups.requirement'] === 'disabled' ? [] : groups.rows, policy });
+      const disabled = policy['groups.requirement'] === 'disabled';
+      const data = disabled ? [] : groups.rows.map((group) => ({ ...group, ...(balances[group.id] || EMPTY_GROUP_BALANCES) }));
+      return NextResponse.json({ success: true, data, total_balance: disabled ? 0 : allGroupsBalance, policy });
     });
   } catch (error) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

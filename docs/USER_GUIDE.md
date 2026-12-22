@@ -152,11 +152,13 @@ Shown only when your organization uses groups. A group either has its own accoun
 1. Register a group from Members, on the Groups tab. Enter the group name and its contact and location details. Personal details such as National ID, gender and date of birth are not asked for a group.
 2. Select "Add members" next to the group, or inside it. Tick the people who belong to it, then select "Add selected". You can also choose the group while registering a new member.
 3. Open the group to rename it, see its members or remove them.
-4. If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.
+4. See the group’s total balance in the groups list and inside the group. It adds the balances of all its members to the group’s own accounts. Each member’s balance is shown beside their name.
+5. If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.
 
 Good to know:
 
 - A member can belong to one group unless SACCO Configuration allows more. Adding someone who is already in another group moves them.
+- Totals count active accounts only, like the Members list. Members in Trash are not counted.
 - If the group is set up as a sub-organization, transactions are recorded on each member’s own account.
 
 ## Member money

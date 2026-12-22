@@ -8,6 +8,7 @@ import MemberRegistrationForm from '@/components/members/MemberRegistrationForm'
 import { groupsCanHaveMembers, loadIndividualMembers } from '@/lib/group-members';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 import GroupMemberPicker from '@/components/groups/GroupMemberPicker';
+import { formatCurrency } from '@/lib/format-currency';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
 
@@ -128,10 +129,11 @@ export default function GroupsPage() {
       <div className="rounded-xl border border-border bg-card p-10 text-center text-muted-foreground">No groups have been registered.</div> :
       <div className="rounded-xl border border-border bg-card divide-y divide-border">
         {groups.map((group) => <div key={group.id} className="p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-medium">{group.full_name}</div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-muted-foreground">{group.member_count || 0} members</span>
+              <span className="text-sm font-semibold" title="Members’ balances plus the group’s own accounts">{formatCurrency(group.total_balance, 'UGX')}</span>
               <Link href={`/app/groups/${group.id}`} className="text-sm text-blue-600 hover:underline">Open group</Link>
               {canManageMembers && <button onClick={() => manageGroup(group)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white">{activeGroup?.id === group.id ? 'Close' : <><UserPlus className="h-4 w-4" /> Add members</>}</button>}
             </div>

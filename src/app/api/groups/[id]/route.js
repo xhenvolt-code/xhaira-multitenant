@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPool, query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
+import { EMPTY_GROUP_BALANCES, getGroupBalances } from '@/lib/group-balances.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 export async function GET(request, { params }) {
@@ -23,8 +24,11 @@ export async function GET(request, { params }) {
       );
       if (!groupResult.rows[0]) return NextResponse.json({ success: false, error: 'Group not found' }, { status: 404 });
 
-      const [membersResult, policiesResult, accountsResult] = await Promise.all([
-        query(`SELECT m.id, m.full_name, m.membership_number, m.status
+      const [membersResult, policiesResult, accountsResult, balances] = await Promise.all([
+        query(`SELECT m.id, m.full_name, m.membership_number, m.status,
+                      (SELECT COALESCE(SUM(b.balance), 0) FROM v_member_account_balances b
+                         JOIN member_accounts ma ON ma.id = b.member_account_id
+                        WHERE b.member_id = m.id AND ma.organization_id = $2 AND ma.status = 'active') AS total_balance
                  FROM member_group_links link JOIN members m ON m.id = link.member_id
                    AND m.organization_id = link.organization_id
                 WHERE link.group_id = $1 AND link.organization_id = $2 AND m.trashed_at IS NULL ORDER BY m.full_name`,
@@ -41,6 +45,7 @@ export async function GET(request, { params }) {
                     WHERE ma.member_id = $1 AND ma.organization_id = $2
                     ORDER BY ma.created_at DESC`, [groupResult.rows[0].group_member_id, perm.auth.organizationId])
           : Promise.resolve({ rows: [] }),
+        getGroupBalances(perm.auth.organizationId),
       ]);
       const accountIds = accountsResult.rows.map((account) => account.id);
       const transactionsResult = accountIds.length
@@ -59,6 +64,7 @@ export async function GET(request, { params }) {
         success: true,
         data: {
           ...groupResult.rows[0],
+          ...(balances[id] || EMPTY_GROUP_BALANCES),
           members: membersResult.rows,
           accounts: accountsResult.rows,
           recent_transactions: transactionsResult.rows,

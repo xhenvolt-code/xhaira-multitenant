@@ -28,6 +28,7 @@ export default function MembersPage() {
   const identityKey = `${organizationId}:${userId}`;
   const [members, setMembers] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [groupsBalance, setGroupsBalance] = useState(0);
   const [loadedIdentityKey, setLoadedIdentityKey] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -103,6 +104,7 @@ export default function MembersPage() {
       }
       if (requestId !== membersRequestId.current) return;
       setGroups(result.data || []);
+      setGroupsBalance(result.total_balance || 0);
       setLoadedIdentityKey(identityKey);
     } catch (err) {
       if (requestId !== membersRequestId.current) return;
@@ -219,8 +221,8 @@ export default function MembersPage() {
           </div>
         </div>
         <div className="bg-card border border-border rounded-xl p-4">
-          <div className="text-xs font-medium text-muted-foreground uppercase">{activeView === 'members' ? 'Total Balances' : 'View group details'}</div>
-          <div className="text-2xl font-bold mt-1 text-blue-600">{activeView === 'members' ? fmtCurrency(totalBalance) : 'Open a group'}</div>
+          <div className="text-xs font-medium text-muted-foreground uppercase">{activeView === 'members' ? 'Total Balances' : 'Total Group Balances'}</div>
+          <div className="text-2xl font-bold mt-1 text-blue-600">{activeView === 'members' ? fmtCurrency(totalBalance) : fmtCurrency(groupsBalance)}</div>
         </div>
       </div>
 
@@ -275,6 +277,7 @@ export default function MembersPage() {
                 <tr className="border-b border-border bg-muted/30">
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase">Group</th>
                   <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase">Members</th>
+                  <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase">Total balance</th>
                   <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase">Actions</th>
                 </tr>
               </thead>
@@ -283,6 +286,7 @@ export default function MembersPage() {
                   <tr key={group.id} className="border-b border-border last:border-0 hover:bg-muted/20 transition">
                     <td className="px-4 py-3 font-medium text-foreground">{group.full_name}</td>
                     <td className="px-4 py-3 text-muted-foreground">{group.member_count || 0}</td>
+                    <td className="px-4 py-3 text-right font-medium">{fmtCurrency(group.total_balance)}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {can('members.group.update') && <Link href={`/app/groups/${group.id}#members`} className="mr-4 text-sm font-medium text-blue-600 hover:underline">
                         Add members
