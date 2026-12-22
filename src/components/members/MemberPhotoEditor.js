@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, RotateCcw, RotateCw, Trash2, X, ZoomIn, MoveHorizontal, MoveVertical, Sun, Contrast } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
+import ZoomablePhoto from '@/components/ui/ZoomablePhoto';
 
 const OUTPUT_SIZE = 512;
 
 function Avatar({ src, name, size = 'h-12 w-12' }) {
   return (
     <div className={`flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground`}>
-      {src ? <img src={src} alt={`${name || 'Member'} photo`} className="h-full w-full object-cover" /> : <span className="text-sm font-semibold">{(name || '?').trim().slice(0, 1).toUpperCase()}</span>}
+      <ZoomablePhoto src={src} name={name || 'Member'} fallback={<span className="text-sm font-semibold">{(name || '?').trim().slice(0, 1).toUpperCase()}</span>} />
     </div>
   );
 }

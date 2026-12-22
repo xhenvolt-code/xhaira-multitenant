@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Send, Plus, Paperclip, Image as ImageIcon, X, Check, CheckCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import ZoomablePhoto from '@/components/ui/ZoomablePhoto';
 
 const DELIVERY_ICONS = {
   sent: <Check className="w-3 h-3" />,
@@ -103,11 +104,7 @@ export function ChatWindow({
                   )}
 
                   {msg.message_type === 'image' && msg.media_url && (
-                    <img
-                      src={msg.media_url}
-                      alt="Image"
-                      className="max-w-xs rounded max-h-64 object-cover"
-                    />
+                    <ZoomablePhoto src={msg.media_url} className="max-w-xs rounded max-h-64 object-cover" />
                   )}
 
                   {msg.message_type === 'file' && (

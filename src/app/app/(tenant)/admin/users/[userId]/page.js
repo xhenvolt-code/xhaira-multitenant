@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import ZoomablePhoto from '@/components/ui/ZoomablePhoto';
 import { useToast } from '@/components/ui/Toast';
 import { confirmDangerous } from '@/lib/confirm';
 
@@ -165,17 +166,11 @@ export default function UserDetailPage({ params }) {
 
             <div className="space-y-4">
               <div className="flex items-center gap-6 mb-6">
-                {user.profile_photo_url ? (
-                  <img
-                    src={user.profile_photo_url}
-                    alt={user.username}
-                    className="w-20 h-20 rounded-full"
-                  />
-                ) : (
+                <ZoomablePhoto src={user.profile_photo_url} name={user.name || user.username} className="h-20 w-20 rounded-full object-cover" fallback={
                   <div className="w-20 h-20 rounded-full bg-blue-600 text-foreground text-2xl font-semibold flex items-center justify-center">
                     {getAvatarText()}
                   </div>
-                )}
+                } />
 
                 {editMode && (
                   <input

@@ -320,12 +320,17 @@ export default function MembersPage() {
                 {members.map(m => (
                   <tr key={m.id} className="border-b border-border last:border-0 hover:bg-muted/20 transition">
                     <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                      <MemberAvatar src={m.photo_url} name={m.full_name} size="h-10 w-10" />
+                      <div className="min-w-0">
                       <Link href={`/app/members/${m.id}`} className="font-medium text-foreground hover:text-blue-600 transition">
                         {m.full_name}
                       </Link>
                       {m.profile_incomplete && <div className="text-[11px] text-amber-700 dark:text-amber-400" title={[...(m.missing_required_fields || []), ...(m.missing_required_documents || [])].join(', ')}>
                         Profile needs update
                       </div>}
+                      </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       <div className="flex flex-col gap-0.5 text-xs">
