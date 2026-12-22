@@ -39,7 +39,7 @@ const MARZPAY_RECONCILIATION_ACCOUNT_KEY = 'payments.marzpay.reconciliation_acco
 const MARZPAY_COLLECTION_FEE_KEY = 'payments.marzpay.collection_fee_rule';
 const POLICY_OPTIONS = {
   'groups.requirement': [['required', 'Members must belong to a group'], ['optional', 'Group membership is optional'], ['disabled', 'Groups are disabled']],
-  'groups.nature': [['member_type', 'Groups can borrow and save'], ['sub_organization', 'Groups contain individual members'], ['both', 'Both group models']],
+  'groups.nature': [['member_type', 'Groups have members, and can save and borrow'], ['sub_organization', 'Groups only have members, no group money'], ['both', 'Both kinds of group']],
   'groups.cardinality': [['one', 'One group per member'], ['many', 'Multiple groups per member']],
 };
 

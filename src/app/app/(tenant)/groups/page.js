@@ -5,6 +5,8 @@ import { Users, Plus, UserPlus, X, RefreshCw } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { useApiRefresh } from '@/lib/use-api-refresh';
 import MemberRegistrationForm from '@/components/members/MemberRegistrationForm';
+import { groupsCanHaveMembers, loadIndividualMembers } from '@/lib/group-members';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 import GroupMemberPicker from '@/components/groups/GroupMemberPicker';
 import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
@@ -20,6 +22,7 @@ export default function GroupsPage() {
   const [candidates, setCandidates] = useState([]);
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
   const toast = useToast();
+  const { can } = usePermissions();
 
   const loadGroups = useCallback(async () => {
     setLoading(true);
@@ -50,6 +53,8 @@ export default function GroupsPage() {
     return () => window.removeEventListener('focus', refresh);
   }, [loadGroups]);
   const disabled = policy['groups.requirement'] === 'disabled';
+  const canManageMembers = groupsCanHaveMembers(policy) && can('members.group.update');
+  const oneGroupEach = (policy['groups.cardinality'] ?? 'one') === 'one';
 
   const refreshGroupMembers = async (group) => {
     try {
@@ -62,14 +67,14 @@ export default function GroupsPage() {
   const manageGroup = async (group) => {
     if (activeGroup?.id === group.id) { setActiveGroup(null); setSelectedMemberIds([]); return; }
     setActiveGroup(group);
+    setGroupMembers([]);
     setSelectedMemberIds([]);
     try {
-      const [membersResponse, candidatesResponse] = await Promise.all([
-        fetchWithAuth(`/api/groups/${group.id}/members`), fetchWithAuth('/api/members?limit=100'),
+      const [memberResult, individuals] = await Promise.all([
+        fetchWithAuth(`/api/groups/${group.id}/members`), loadIndividualMembers(),
       ]);
-      const [memberResult, candidatesResult] = await Promise.all([membersResponse.json(), candidatesResponse.json()]);
       if (memberResult.success) setGroupMembers(memberResult.data || []);
-      if (candidatesResult.success) setCandidates((candidatesResult.data || []).filter((member) => member.member_kind !== 'group'));
+      setCandidates(individuals);
     } catch { toast.error('Could not load group members'); }
   };
 
@@ -128,7 +133,7 @@ export default function GroupsPage() {
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">{group.member_count || 0} members</span>
               <Link href={`/app/groups/${group.id}`} className="text-sm text-blue-600 hover:underline">Open group</Link>
-              {!disabled && ['sub_organization', 'both'].includes(policy['groups.nature']) && <button onClick={() => manageGroup(group)} className="text-sm text-blue-600 hover:underline">{activeGroup?.id === group.id ? 'Close' : 'Manage members'}</button>}
+              {canManageMembers && <button onClick={() => manageGroup(group)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white">{activeGroup?.id === group.id ? 'Close' : <><UserPlus className="h-4 w-4" /> Add members</>}</button>}
             </div>
           </div>
           {activeGroup?.id === group.id && <div className="mt-4 border-t border-border pt-4 space-y-3">
@@ -136,6 +141,7 @@ export default function GroupsPage() {
               <GroupMemberPicker candidates={candidates.filter((candidate) => !groupMembers.some((item) => item.id === candidate.id))} selectedIds={selectedMemberIds} onChange={setSelectedMemberIds} />
               <button onClick={addMember} disabled={!selectedMemberIds.length} className="flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-50"><UserPlus className="w-4 h-4" /> Add {selectedMemberIds.length || ''} selected</button>
             </div>
+            {oneGroupEach && <p className="text-xs text-muted-foreground">Each member belongs to one group. Adding someone who is in another group moves them here.</p>}
             {groupMembers.map((member) => <div key={member.id} className="flex items-center justify-between text-sm">
               <span>{member.full_name} <span className="text-xs text-muted-foreground">{member.membership_number}</span></span>
               <button onClick={() => removeMember(member.id)} title="Remove from group" className="p-1 text-red-600"><X className="w-4 h-4" /></button>

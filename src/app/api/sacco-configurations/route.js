@@ -163,18 +163,6 @@ export async function POST(request) {
         const conflicts = await query(`SELECT member_id FROM member_group_links GROUP BY member_id HAVING COUNT(*) > 1 LIMIT 1`);
         if (conflicts.rows[0]) return NextResponse.json({ success: false, error: 'Move members to one group each before changing this policy' }, { status: 409 });
       }
-      if (config_key === 'groups.requirement' && config_value === 'required') {
-        const nature = await query(`SELECT config_value FROM sacco_configurations WHERE config_key = 'groups.nature'`);
-        if (!['sub_organization', 'both'].includes(nature.rows[0]?.config_value ?? 'member_type')) {
-          return NextResponse.json({ success: false, error: 'Required group membership needs a group model that contains individual members' }, { status: 400 });
-        }
-      }
-      if (config_key === 'groups.nature' && config_value === 'member_type') {
-        const requirement = await query(`SELECT config_value FROM sacco_configurations WHERE config_key = 'groups.requirement'`);
-        if ((requirement.rows[0]?.config_value ?? 'optional') === 'required') {
-          return NextResponse.json({ success: false, error: 'Change the group requirement before switching to member-type groups' }, { status: 400 });
-        }
-      }
       if ((config_key === 'groups.requirement' && config_value === 'disabled') ||
           (config_key === 'groups.nature' && config_value === 'sub_organization')) {
         const financialGroups = await query(`SELECT 1 FROM member_groups g

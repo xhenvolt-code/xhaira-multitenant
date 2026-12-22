@@ -185,7 +185,7 @@ export default function MemberRegistrationForm({ memberKind = 'individual', onDo
           className={inputClass} />
       </div>
       {!(memberKind === 'group' && groupNature === 'sub_organization') && fieldsForMemberKind(fields, memberKind).map(renderField)}
-      {memberKind === 'individual' && groupRequirement !== 'disabled' && ['sub_organization', 'both'].includes(groupNature) && <div>
+      {memberKind === 'individual' && groupRequirement !== 'disabled' && (groups.length > 0 || groupRequirement === 'required') && <div>
         <label htmlFor="member-group" className="block text-xs font-medium text-muted-foreground mb-1">Group{groupRequirement === 'required' ? ' *' : ''}</label>
         <select id="member-group" value={form.group_id} required={groupRequirement === 'required'}
           onChange={(event) => setForm((previous) => ({ ...previous, group_id: event.target.value }))} className={inputClass}>

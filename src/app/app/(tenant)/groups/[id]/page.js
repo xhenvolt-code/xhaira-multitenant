@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, CreditCard, Edit2, Save, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { fetchWithAuth } from '@/lib/fetch-client';
 import { formatCurrency } from '@/lib/format-currency';
 import { useToast } from '@/components/ui/Toast';
+import { groupsCanHaveMembers, loadIndividualMembers } from '@/lib/group-members';
+import { usePermissions } from '@/components/providers/PermissionProvider';
 import GroupMemberPicker from '@/components/groups/GroupMemberPicker';
 
 const inputClass = 'rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground';
@@ -15,6 +17,8 @@ export default function GroupDetailPage() {
   const { id } = useParams();
   const router = useRouter();
   const toast = useToast();
+  const { can } = usePermissions();
+  const membersSection = useRef(null);
   const [group, setGroup] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
@@ -30,12 +34,12 @@ export default function GroupDetailPage() {
     try {
       const [groupResult, memberResult] = await Promise.all([
         fetchWithAuth(`/api/groups/${id}`),
-        fetchWithAuth('/api/members?limit=100'),
+        loadIndividualMembers().catch(() => null),
       ]);
       if (!groupResult.success) throw new Error(groupResult.error || 'Could not load this group.');
       setGroup(groupResult.data);
       setName(groupResult.data.group_name);
-      if (memberResult.success) setCandidates((memberResult.data || []).filter((member) => member.member_kind === 'individual'));
+      if (memberResult) setCandidates(memberResult);
     } catch (error) {
       setLoadError(error.message || 'Could not load this group.');
     } finally {
@@ -44,6 +48,10 @@ export default function GroupDetailPage() {
   }, [id]);
 
   useEffect(() => { loadGroup(); }, [loadGroup]);
+  const loadedGroupId = group?.id;
+  useEffect(() => {
+    if (loadedGroupId && window.location.hash === '#members') membersSection.current?.scrollIntoView();
+  }, [loadedGroupId]);
 
   const addMember = async () => {
     if (!selectedMemberIds.length) return;
@@ -103,7 +111,9 @@ export default function GroupDetailPage() {
   if (loading && !group) return <div className="p-6 text-muted-foreground">Loading group…</div>;
   if (!group) return <div className="p-6 space-y-3"><p role="alert" className="text-muted-foreground">{loadError || 'Group not found or you do not have access to it.'}</p>{loadError && <button type="button" onClick={loadGroup} className="text-blue-600 underline">Try again</button>}<Link className="block text-blue-600 underline" href="/app/groups">Back to groups</Link></div>;
 
-  const canManageMembers = ['sub_organization', 'both'].includes(group.policy?.['groups.nature']) && group.policy?.['groups.requirement'] !== 'disabled';
+  const showMembers = groupsCanHaveMembers(group.policy);
+  const canManageMembers = showMembers && can('members.group.update');
+  const oneGroupEach = (group.policy?.['groups.cardinality'] ?? 'one') === 'one';
   const groupMember = Boolean(group.group_member_id);
   const totalBalance = (group.accounts || []).reduce((total, account) => total + Number(account.balance || 0), 0);
   const availableCandidates = candidates.filter((member) => !group.members.some((linked) => linked.id === member.id));
@@ -124,6 +134,7 @@ export default function GroupDetailPage() {
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
+        {canManageMembers && <button type="button" onClick={() => membersSection.current?.scrollIntoView({ behavior: 'smooth' })} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white"><UserPlus className="h-4 w-4" /> Add members</button>}
         {!editing && <button onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm"><Edit2 className="h-4 w-4" /> Rename</button>}
         <button onClick={deleteGroup} disabled={saving} className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 disabled:opacity-50"><Trash2 className="h-4 w-4" /> Remove group</button>
       </div>
@@ -140,16 +151,16 @@ export default function GroupDetailPage() {
       <Link href={`/app/members/${group.group_member_id}`} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800">Open group finance</Link>
     </section> : <section className="rounded-xl border border-border bg-muted/30 p-5"><h2 className="font-semibold">Group finance</h2><p className="mt-1 text-sm text-muted-foreground">This group is configured as a sub-organization. Transactions are recorded on its members’ individual accounts.</p></section>}
 
-    {canManageMembers && <section className="space-y-4 rounded-xl border border-border bg-card p-5">
-      <div><h2 className="font-semibold">Members</h2><p className="text-sm text-muted-foreground">Add individuals to this group or remove them when their membership changes.</p></div>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+    {showMembers && <section id="members" ref={membersSection} className="space-y-4 rounded-xl border border-border bg-card p-5">
+      <div><h2 className="font-semibold">Members</h2><p className="text-sm text-muted-foreground">The people who belong to this group.{canManageMembers && oneGroupEach ? ' Each member belongs to one group, so adding someone who is in another group moves them here.' : ''}</p></div>
+      {canManageMembers && <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <GroupMemberPicker candidates={availableCandidates} selectedIds={selectedMemberIds} onChange={setSelectedMemberIds} disabled={saving} />
         <button onClick={addMember} disabled={!selectedMemberIds.length || saving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"><UserPlus className="h-4 w-4" /> Add {selectedMemberIds.length || ''} selected</button>
-      </div>
+      </div>}
       {group.members.length ? <div className="divide-y divide-border rounded-lg border border-border">
         {group.members.map((member) => <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
           <div><Link href={`/app/members/${member.id}`} className="font-medium text-blue-700 hover:underline">{member.full_name}</Link><div className="text-xs text-muted-foreground">{member.membership_number} · {member.status}</div></div>
-          <button onClick={() => removeMember(member.id)} disabled={saving} className="rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Remove from group</button>
+          {canManageMembers && <button onClick={() => removeMember(member.id)} disabled={saving} className="rounded-lg px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Remove from group</button>}
         </div>)}
       </div> : <p className="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground">No individual members are linked to this group yet.</p>}
     </section>}

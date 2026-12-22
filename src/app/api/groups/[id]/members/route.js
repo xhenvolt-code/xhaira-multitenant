@@ -22,7 +22,7 @@ export async function GET(request, { params }) {
 
 export async function POST(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.group.update');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const { id } = await params;
@@ -34,11 +34,10 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: false, error: 'Select one or more valid individual members' }, { status: 400 });
     }
     const settings = await query(`SELECT config_key, config_value FROM sacco_configurations
-      WHERE organization_id = $1 AND config_key IN ('groups.requirement', 'groups.nature', 'groups.cardinality')`,
+      WHERE organization_id = $1 AND config_key IN ('groups.requirement', 'groups.cardinality')`,
       [perm.auth.organizationId]);
     const policy = Object.fromEntries(settings.rows.map((row) => [row.config_key, row.config_value]));
     if (policy['groups.requirement'] === 'disabled') return NextResponse.json({ success: false, error: 'Groups are disabled by organization policy' }, { status: 400 });
-    if (!['sub_organization', 'both'].includes(policy['groups.nature'])) return NextResponse.json({ success: false, error: 'This organization policy does not use individual group memberships' }, { status: 400 });
     const client = await getPool().connect();
     try {
       await client.query('BEGIN');
@@ -50,7 +49,7 @@ export async function POST(request, { params }) {
         await client.query('ROLLBACK');
         return NextResponse.json({ success: false, error: 'Group or one or more individual members were not found in your organization' }, { status: 404 });
       }
-      if (policy['groups.cardinality'] === 'one') {
+      if ((policy['groups.cardinality'] ?? 'one') === 'one') {
         await client.query('DELETE FROM member_group_links WHERE member_id = ANY($1::uuid[]) AND group_id <> $2 AND organization_id = $3',
           [memberIds, id, perm.auth.organizationId]);
       }
@@ -77,7 +76,7 @@ export async function POST(request, { params }) {
 
 export async function DELETE(request, { params }) {
   try {
-    const perm = await requirePermission(request, 'members.manage');
+    const perm = await requirePermission(request, 'members.group.update');
     if (perm instanceof NextResponse) return perm;
     return await runWithOrganizationContext(perm.auth.organizationId, async () => {
     const { id } = await params;
@@ -86,9 +85,6 @@ export async function DELETE(request, { params }) {
     const config = await query(`SELECT config_value FROM sacco_configurations
       WHERE organization_id = $1 AND config_key = 'groups.requirement'`, [perm.auth.organizationId]);
     const requirement = config.rows[0]?.config_value ?? 'optional';
-    const nature = await query(`SELECT config_value FROM sacco_configurations
-      WHERE organization_id = $1 AND config_key = 'groups.nature'`, [perm.auth.organizationId]);
-    if (!['sub_organization', 'both'].includes(nature.rows[0]?.config_value ?? 'member_type')) return NextResponse.json({ success: false, error: 'This organization policy does not use individual group memberships' }, { status: 400 });
     if (requirement === 'required') {
       const other = await query(
         `SELECT 1 FROM member_group_links WHERE member_id = $1 AND group_id <> $2 AND organization_id = $3 LIMIT 1`,

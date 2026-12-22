@@ -147,14 +147,16 @@ Shown only when your organization uses groups. A group either has its own accoun
 
 - Status: Works
 - Page: `/app/groups`
-- Permission needed: View and manage groups
+- Permission needed: Update groups (to rename a group or add and remove its members)
 
 1. Register a group from Members, on the Groups tab. Enter the group name and its contact and location details. Personal details such as National ID, gender and date of birth are not asked for a group.
-2. Open the group to rename it, add members or remove them.
-3. If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.
+2. Select "Add members" next to the group, or inside it. Tick the people who belong to it, then select "Add selected". You can also choose the group while registering a new member.
+3. Open the group to rename it, see its members or remove them.
+4. If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.
 
 Good to know:
 
+- A member can belong to one group unless SACCO Configuration allows more. Adding someone who is already in another group moves them.
 - If the group is set up as a sub-organization, transactions are recorded on each member’s own account.
 
 ## Member money

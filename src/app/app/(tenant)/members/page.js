@@ -22,7 +22,7 @@ const STATUS_STYLES = {
 
 export default function MembersPage() {
   const { rememberMembers, forgetMember } = useMembersData();
-  const { user, hasPermission } = usePermissions();
+  const { user, hasPermission, can } = usePermissions();
   const organizationId = user?.organizationId || '';
   const userId = user?.id || '';
   const identityKey = `${organizationId}:${userId}`;
@@ -283,7 +283,10 @@ export default function MembersPage() {
                   <tr key={group.id} className="border-b border-border last:border-0 hover:bg-muted/20 transition">
                     <td className="px-4 py-3 font-medium text-foreground">{group.full_name}</td>
                     <td className="px-4 py-3 text-muted-foreground">{group.member_count || 0}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {can('members.group.update') && <Link href={`/app/groups/${group.id}#members`} className="mr-4 text-sm font-medium text-blue-600 hover:underline">
+                        Add members
+                      </Link>}
                       <Link href={`/app/groups/${group.id}`} className="text-sm font-medium text-blue-600 hover:underline">
                         Open group
                       </Link>

@@ -156,8 +156,8 @@ export async function POST(request) {
     if (member_kind === 'individual' && groupRequirement === 'required' && !body.group_id) {
       return NextResponse.json({ success: false, error: 'Select a group for this member' }, { status: 400 });
     }
-    if (body.group_id && !['sub_organization', 'both'].includes(groupNature)) {
-      return NextResponse.json({ success: false, error: 'This organization policy does not link individuals to groups' }, { status: 400 });
+    if (body.group_id && groupRequirement === 'disabled') {
+      return NextResponse.json({ success: false, error: 'Groups are disabled by organization policy' }, { status: 400 });
     }
     if (member_kind === 'individual' && body.group_id) {
       const target = await query(

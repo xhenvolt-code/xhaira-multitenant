@@ -113,14 +113,15 @@ export const organizationGuide = [
         notes: ['"Kept for the books" means the member has real money history. They can stay in Trash but can never be purged, because your accounts would stop adding up.'],
       },
       {
-        id: 'groups', title: 'Groups', route: '/app/groups', status: 'works', permission: 'View and manage groups',
+        id: 'groups', title: 'Groups', route: '/app/groups', status: 'works', permission: 'Update groups (to rename a group or add and remove its members)',
         summary: 'Shown only when your organization uses groups. A group either has its own accounts or simply gathers members, depending on your policy.',
         steps: [
           'Register a group from Members, on the Groups tab. Enter the group name and its contact and location details. Personal details such as National ID, gender and date of birth are not asked for a group.',
-          'Open the group to rename it, add members or remove them.',
+          'Select "Add members" next to the group, or inside it. Tick the people who belong to it, then select "Add selected". You can also choose the group while registering a new member.',
+          'Open the group to rename it, see its members or remove them.',
           'If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.',
         ],
-        notes: ['If the group is set up as a sub-organization, transactions are recorded on each member’s own account.'],
+        notes: ['A member can belong to one group unless SACCO Configuration allows more. Adding someone who is already in another group moves them.', 'If the group is set up as a sub-organization, transactions are recorded on each member’s own account.'],
       },
     ],
   },
