@@ -47,7 +47,7 @@ export default function MemberTrashPage() {
 
   const purgeMember = async (member) => {
     const confirmed = await confirmDangerous(
-      `This permanently deletes ${member.full_name}, their member accounts, ledger transactions and financial documents, loans, shares, dividends, payment history, and uploaded documents. Transfers in that history may affect other members' ledger entries. This cannot be undone.`,
+      `This permanently deletes ${member.full_name}, their member accounts, loan applications, failed payment requests, photo and uploaded documents. This cannot be undone.`,
       'Permanently purge member?'
     );
     if (!confirmed) return;
@@ -78,7 +78,7 @@ export default function MemberTrashPage() {
             <ArrowLeft className="h-4 w-4" /> Members
           </Link>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground"><Trash2 className="h-6 w-6 text-red-500" /> Member Trash</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Deleted and exited members are hidden from the system while they are here. Restore them or permanently purge all their linked data.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Deleted and exited members are hidden from the system while they are here. Restore them, or permanently delete members who have no money history. Members with transactions, payments, disbursed loans, shares or dividends are kept for the organization's books.</p>
         </div>
         <button type="button" onClick={loadTrash} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40 disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
@@ -108,7 +108,9 @@ export default function MemberTrashPage() {
                   <td className="px-4 py-3 text-muted-foreground">{member.trashed_at ? new Date(member.trashed_at).toLocaleString() : '—'}</td>
                   <td className="px-4 py-3"><div className="flex justify-end gap-2">
                     {hasPermission('members.member.restore') && <button type="button" onClick={() => restoreMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/40 disabled:opacity-50"><RotateCcw className="h-3.5 w-3.5" /> Restore</button>}
-                    {hasPermission('members.member.purge') && <button type="button" onClick={() => purgeMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/30"><Trash2 className="h-3.5 w-3.5" /> Purge</button>}
+                    {hasPermission('members.member.purge') && (member.money_history
+                      ? <span className="max-w-56 self-center text-right text-xs text-muted-foreground">Kept for the books: {member.money_history}</span>
+                      : <button type="button" onClick={() => purgeMember(member)} disabled={busyId === member.id} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/30"><Trash2 className="h-3.5 w-3.5" /> Purge</button>)}
                   </div></td>
                 </tr>
               ))}</tbody>
