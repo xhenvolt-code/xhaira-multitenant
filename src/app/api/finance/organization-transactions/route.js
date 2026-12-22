@@ -52,7 +52,7 @@ export async function GET(request) {
       const count = await query(`SELECT COUNT(*)::int AS total FROM public.transactions t WHERE ${where}`, params);
       const rows = await query(
         `SELECT t.id, t.receipt_number, t.transaction_type, t.description, t.reference, t.metadata, t.created_at,
-                u.name AS recorded_by, u.email AS recorded_by_email,
+                COALESCE(u.name, t.metadata->>'platform_recorded_by') AS recorded_by, u.email AS recorded_by_email,
                 a.name AS account_name, a.currency,
                 ABS(l.amount) AS amount, l.id AS ledger_entry_id, l.entry_date
            FROM public.transactions t

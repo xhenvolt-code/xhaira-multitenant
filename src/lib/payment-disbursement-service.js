@@ -247,7 +247,7 @@ export async function createMobileMoneyDisbursement({ amountUgx, phone, memberAc
 
 export async function createOrganizationMobileMoneyDisbursement({
   amountUgx, phone, organizationAccountId, idempotencyKey, userId, callbackUrl,
-  reason, receiverName, organizationTransaction,
+  reason, receiverName, organizationTransaction, platformAdminId = null,
 }) {
   if (!isMarzpayConfigured()) return { ok: false, status: 503, error: 'MarzPay is not configured' };
   if (!Number.isSafeInteger(amountUgx) || amountUgx <= 0) return { ok: false, status: 400, error: 'Amount must be a positive whole number of UGX' };
@@ -382,8 +382,8 @@ export async function createOrganizationMobileMoneyDisbursement({
     const inserted = await client.query(
       `INSERT INTO payment_intents
          (idempotency_key, direction, amount_minor, settlement_account_id, organization_account_id,
-          phone_masked, metadata, created_by, fee_calculation)
-       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb)
+          phone_masked, metadata, created_by, fee_calculation${platformAdminId ? ', platform_admin_id' : ''})
+       VALUES ($1, 'disbursement', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb${platformAdminId ? ', $9' : ''})
        ON CONFLICT (organization_id, idempotency_key) DO NOTHING
        RETURNING id, provider_reference, status`,
       [idempotencyKey, amountUgx, settlementAccount.id, organizationAccountId,
@@ -397,7 +397,8 @@ export async function createOrganizationMobileMoneyDisbursement({
           account_id: organizationAccountId,
           payment_method: 'mobile_money',
           request_fingerprint: organizationTransaction?.request_fingerprint,
-        }), userId, JSON.stringify({ marzpay_payout_fee_minor: marzpayPayoutFeeMinor })]
+        }), userId, JSON.stringify({ marzpay_payout_fee_minor: marzpayPayoutFeeMinor }),
+        ...(platformAdminId ? [platformAdminId] : [])]
     );
     if (!inserted.rows[0]) throw new Error('Could not reserve this organization withdrawal; retry with a new idempotency key');
     intent = inserted.rows[0];

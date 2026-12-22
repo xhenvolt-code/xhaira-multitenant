@@ -18,7 +18,7 @@ function normalizeUgandaPhone(value) {
   return /^256[37]\d{8}$/.test(digits) ? `+${digits}` : null;
 }
 
-export async function createMobileMoneyCollection({ amountUgx, phone, memberAccountId, organizationAccountId, idempotencyKey, userId, callbackUrl, reason, depositorName, receiverName }) {
+export async function createMobileMoneyCollection({ amountUgx, phone, memberAccountId, organizationAccountId, idempotencyKey, userId, callbackUrl, reason, depositorName, receiverName, platformAdminId = null, platformRecordedBy = null }) {
   if (!isMarzpayConfigured()) return { ok: false, status: 503, error: 'MarzPay is not configured' };
   if (!Number.isSafeInteger(amountUgx) || amountUgx <= 0) return { ok: false, status: 400, error: 'Amount must be a positive whole number of UGX' };
   const organizationCollection = Boolean(organizationAccountId);
@@ -110,8 +110,8 @@ export async function createMobileMoneyCollection({ amountUgx, phone, memberAcco
 
   const inserted = await getPool().query(
     `INSERT INTO payment_intents
-       (idempotency_key, amount_minor, settlement_account_id, member_account_id, organization_account_id, phone_masked, metadata, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
+       (idempotency_key, amount_minor, settlement_account_id, member_account_id, organization_account_id, phone_masked, metadata, created_by${platformAdminId ? ', platform_admin_id' : ''})
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8${platformAdminId ? ', $9' : ''})
      ON CONFLICT (organization_id, idempotency_key) DO NOTHING
      RETURNING id, provider_reference, status`,
     [idempotencyKey, amountUgx, settlementAccountId, organizationCollection ? null : memberAccountId,
@@ -120,7 +120,8 @@ export async function createMobileMoneyCollection({ amountUgx, phone, memberAcco
       JSON.stringify({ reason: reason.trim(), depositor_name: String(depositorName || '').trim().slice(0, 255) || null,
         receiver_name: destinationName.trim(), ...(organizationCollection ? {
           transaction_scope: 'organization', transaction_type: 'deposit', account_id: organizationAccountId,
-        } : {}) }), userId]
+          ...(platformAdminId ? { platform_admin_id: platformAdminId, platform_recorded_by: platformRecordedBy } : {}),
+        } : {}) }), userId, ...(platformAdminId ? [platformAdminId] : [])]
   );
   if (!inserted.rows[0]) {
     const duplicate = await getPool().query('SELECT id, direction, status, amount_minor, settlement_account_id, member_account_id, organization_account_id FROM payment_intents WHERE organization_id = public.current_organization_id() AND idempotency_key = $1 LIMIT 1', [idempotencyKey]);
@@ -280,6 +281,9 @@ export async function syncMobileMoneyCollection(intentId, providerUuidHint = nul
         classification: 'marzpay_collection',
         payment_method: 'mobile_money',
         external_reference: current.provider_reference,
+        ...(current.metadata?.platform_admin_id ? {
+          platform_admin_id: current.metadata.platform_admin_id, platform_recorded_by: current.metadata.platform_recorded_by,
+        } : {}),
       } : {}),
     };
     const transaction = current.organization_account_id

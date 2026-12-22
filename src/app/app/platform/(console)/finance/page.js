@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw, Wallet } from 'lucide-react';
+import PlatformMoneyPanel from '@/components/platform/PlatformMoneyPanel.js';
 
 function ugx(value, code = 'UGX') {
   if (value == null || !Number.isFinite(Number(value))) return '—';
@@ -60,7 +61,7 @@ export default function PlatformFinancePage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold"><Wallet className="h-6 w-6 text-indigo-300" /> MarzPay wallet &amp; finance</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-400">
           The real MarzPay wallet, read live from MarzPay, next to what every organization&apos;s books in Xhaira say.
-          One wallet holds the money of all organizations, so their books should add up to it. Read-only and visible to platform administrators only.
+          One wallet holds the money of all organizations, so their books should add up to it. Visible to platform administrators only.
         </p>
       </div>
       <button onClick={() => load(page)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-500 disabled:opacity-50">
@@ -91,6 +92,8 @@ export default function PlatformFinancePage() {
         <AlertTriangle className="mt-0.5 h-4 w-4" /> MarzPay account is {wallet.isFrozen ? 'frozen' : wallet.accountStatus}{wallet.freezeReason ? `: ${wallet.freezeReason}` : ''}. Payouts will fail until MarzPay clears it.
       </div>
     )}
+
+    <PlatformMoneyPanel onChanged={() => load(page)} />
 
     <section className="rounded-xl border border-slate-800 bg-slate-900">
       <div className="border-b border-slate-800 p-4">

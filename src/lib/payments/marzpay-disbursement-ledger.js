@@ -103,6 +103,9 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
               transaction_date: intent.metadata?.transaction_date || null,
               external_reference: intent.metadata?.external_reference || null,
               notes: intent.metadata?.notes || null,
+              ...(intent.metadata?.platform_admin_id ? {
+                platform_admin_id: intent.metadata.platform_admin_id, platform_recorded_by: intent.metadata.platform_recorded_by,
+              } : {}),
             } : {}),
             requested_amount_minor: amount,
             provider_amount_minor: providerTransaction.amountMinor ?? null,
@@ -163,6 +166,9 @@ export async function postCompletedDisbursementLedger(intentId, providerTransact
             reason: description,
             payment_method: 'mobile_money',
             payment_intent_id: intent.id,
+            ...(intent.metadata?.platform_admin_id ? {
+              platform_admin_id: intent.metadata.platform_admin_id, platform_recorded_by: intent.metadata.platform_recorded_by,
+            } : {}),
           })]
         );
       } else {
