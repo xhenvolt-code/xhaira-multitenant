@@ -149,7 +149,7 @@ Shown only when your organization uses groups. A group either has its own accoun
 - Page: `/app/groups`
 - Permission needed: View and manage groups
 
-1. Register a group from Members, on the Groups tab.
+1. Register a group from Members, on the Groups tab. Enter the group name and its contact and location details. Personal details such as National ID, gender and date of birth are not asked for a group.
 2. Open the group to rename it, add members or remove them.
 3. If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.
 

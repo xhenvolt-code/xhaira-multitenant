@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db.js';
 import { canUser, requirePermission } from '@/lib/permissions.js';
-import { getMemberFields, getMissingRequiredMemberFields, validateMemberFields } from '@/lib/member-config.js';
+import { fieldsForMemberKind, withoutPersonalDetails, getMemberFields, getMissingRequiredMemberFields, validateMemberFields } from '@/lib/member-config.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 
 const KYC_FIELDS = ['national_id', 'id_type', 'date_of_birth', 'id_photo_url'];
@@ -38,13 +38,14 @@ export async function GET(request, { params }) {
     for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete member[key];
     member.photo_url = hasPrivatePhoto ? `/api/members/${id}/photo` : member.photo_url;
 
-    const fields = await getMemberFields(perm.auth.organizationId);
+    const fields = fieldsForMemberKind(await getMemberFields(perm.auth.organizationId), member.member_kind);
     const missingRequiredFields = getMissingRequiredMemberFields(fields, member);
     const requiredDocuments = await query(`SELECT dc.label FROM member_document_type_configs dc
       WHERE dc.organization_id = $2 AND dc.is_enabled AND dc.is_required AND NOT EXISTS
         (SELECT 1 FROM member_documents md WHERE md.organization_id = $2 AND md.member_id = $1 AND md.document_key = dc.document_key)`,
       [id, perm.auth.organizationId]);
-    const missingDocuments = requiredDocuments.rows.map((row) => row.label);
+    // Required member documents are a person's papers.
+    const missingDocuments = member.member_kind === 'group' ? [] : requiredDocuments.rows.map((row) => row.label);
     return NextResponse.json({
       success: true,
       data: {
@@ -70,7 +71,7 @@ export async function PUT(request, { params }) {
     return await runWithOrganizationContext(auth.organizationId, async () => {
 
     const { id } = await params;
-    const body = await request.json();
+    let body = await request.json();
 
     // Get current data for audit
     const current = await query(`SELECT * FROM members WHERE id = $1 AND organization_id = $2 AND trashed_at IS NULL`, [id, auth.organizationId]);
@@ -78,6 +79,8 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404 });
     }
     const oldData = current.rows[0];
+    const allFields = await getMemberFields(perm.auth.organizationId);
+    if (oldData.member_kind === 'group') body = withoutPersonalDetails(allFields, body);
     // Identity (KYC) fields need their own permission when they actually change.
     // Empty values leave the stored value in place (the UPDATE uses COALESCE).
     const kycChanged = KYC_FIELDS.some((field) => {
@@ -88,7 +91,7 @@ export async function PUT(request, { params }) {
     if (kycChanged && !await canUser(auth, 'members.kyc.update')) {
       return NextResponse.json({ success: false, error: 'Access denied. Required permission: members.kyc.update' }, { status: 403 });
     }
-    const configuredFields = await getMemberFields(perm.auth.organizationId);
+    const configuredFields = fieldsForMemberKind(allFields, oldData.member_kind);
     const suppliedFields = Object.fromEntries(configuredFields
       .filter((field) => Object.hasOwn(body, field.field_name))
       .filter((field) => !(field.is_required && !body[field.field_name] &&

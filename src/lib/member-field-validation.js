@@ -5,6 +5,32 @@ const CORE_FIELDS = new Set([
   'next_of_kin_name', 'next_of_kin_phone', 'next_of_kin_relationship', 'notes',
 ]);
 
+// Facts about one person. A group has no National ID, gender or next of kin.
+const PERSON_FIELDS = new Set([
+  'first_name', 'last_name', 'other_name', 'national_id', 'id_type', 'id_photo_url', 'gender', 'date_of_birth',
+  'marital_status', 'occupation', 'employer', 'monthly_income', 'emergency_contact_name', 'emergency_contact_phone',
+  'next_of_kin_name', 'next_of_kin_phone', 'next_of_kin_relationship',
+]);
+const PERSON_SECTIONS = new Set(['personal', 'identification', 'employment', 'kin']);
+
+/** The configured fields that make sense for this kind of member. */
+export function fieldsForMemberKind(fields, kind) {
+  if (kind !== 'group') return fields;
+  return fields.filter((field) => !PERSON_FIELDS.has(field.field_name) && !PERSON_SECTIONS.has(field.section));
+}
+
+/** Drops personal details sent for a group, for example from a page opened before an update. */
+export function withoutPersonalDetails(fields, body) {
+  const allowed = new Set(fieldsForMemberKind(fields, 'group').map((field) => field.field_name));
+  const personal = (key) => PERSON_FIELDS.has(key) || (fields.some((field) => field.field_name === key) && !allowed.has(key));
+  const clean = (object) => Object.fromEntries(Object.entries(object).filter(([key]) => !personal(key)));
+  const result = clean(body);
+  if (result.custom_fields && typeof result.custom_fields === 'object' && !Array.isArray(result.custom_fields)) {
+    result.custom_fields = clean(result.custom_fields);
+  }
+  return result;
+}
+
 export function validateMemberFields(fields, body, { enforceRequired = true } = {}) {
   const custom = body.custom_fields && typeof body.custom_fields === 'object' && !Array.isArray(body.custom_fields) ? { ...body.custom_fields } : {};
   for (const field of fields) {

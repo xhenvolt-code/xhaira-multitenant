@@ -11,6 +11,7 @@ import { fetchWithAuth } from '@/lib/fetch-client';
 import { useMembersData } from '../members-data-context';
 import { useToast } from '@/components/ui/Toast';
 import { useApiRefresh } from '@/lib/use-api-refresh';
+import { fieldsForMemberKind } from '@/lib/member-field-validation';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 import { getFinancialDocumentLabel } from '@/lib/financial-document-labels.js';
@@ -80,6 +81,7 @@ export default function MemberDetailPage() {
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState(EMPTY_EDIT);
   const memberPhoneVerification = useMarzpayPhoneVerification(editing && member?.member_kind !== 'group');
+  const isGroup = member?.member_kind === 'group';
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showNewAccount, setShowNewAccount] = useState(false);
   const [newAccount, setNewAccount] = useState({ account_type_id: '', currency: 'UGX' });
@@ -514,7 +516,7 @@ export default function MemberDetailPage() {
           <div className="bg-card border border-border rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-foreground flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-muted-foreground" /> Personal Information
+                <UserCheck className="w-4 h-4 text-muted-foreground" /> {isGroup ? 'Group Information' : 'Personal Information'}
               </h3>
               {editing && (
                 <div className="flex gap-2">
@@ -530,6 +532,8 @@ export default function MemberDetailPage() {
 
             {editing ? (
               <div className="space-y-5">
+                {isGroup && <p className="text-sm text-muted-foreground">To rename this group, open it under Groups.</p>}
+                {!isGroup && <>
                 {/* Personal */}
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Personal Details</p>
@@ -582,6 +586,7 @@ export default function MemberDetailPage() {
                     </div>
                   </div>
                 </div>
+                </>}
                 {/* Contact */}
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Contact</p>
@@ -610,7 +615,7 @@ export default function MemberDetailPage() {
                     </div>
                   </div>
                 </div>
-                {memberFields.filter((field) => field.is_active && !['first_name','last_name','other_name','gender','date_of_birth','national_id','id_type','email','phone','address','occupation','employer','monthly_income','emergency_contact_name','emergency_contact_phone','next_of_kin_name','next_of_kin_phone','next_of_kin_relationship','notes','photo_url','id_photo_url'].includes(field.field_name)).map((field) => (
+                {fieldsForMemberKind(memberFields, member.member_kind).filter((field) => field.is_active && !['first_name','last_name','other_name','gender','date_of_birth','national_id','id_type','email','phone','address','occupation','employer','monthly_income','emergency_contact_name','emergency_contact_phone','next_of_kin_name','next_of_kin_phone','next_of_kin_relationship','notes','photo_url','id_photo_url'].includes(field.field_name)).map((field) => (
                   <div key={field.field_name}>
                     <label className={labelClass}>{field.label}{field.is_required ? ' *' : ''}</label>
                     <input type={field.field_type === 'email' ? 'email' : field.field_type === 'date' ? 'date' : field.field_type === 'number' ? 'number' : 'text'}
@@ -625,10 +630,11 @@ export default function MemberDetailPage() {
                 <div>
                   <button type="button" onClick={() => setShowAdvanced(!showAdvanced)}
                     className="text-xs font-medium text-blue-600 hover:underline flex items-center gap-1">
-                    {showAdvanced ? '▾ Hide advanced fields' : '▸ Show employment, next of kin & notes'}
+                    {showAdvanced ? '▾ Hide advanced fields' : isGroup ? '▸ Show notes' : '▸ Show employment, next of kin & notes'}
                   </button>
                   {showAdvanced && (
                     <div className="mt-4 space-y-5">
+                      {!isGroup && <>
                       {/* Employment */}
                       <div>
                         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Employment</p>
@@ -679,6 +685,7 @@ export default function MemberDetailPage() {
                           </div>
                         </div>
                       </div>
+                      </>}
                       {/* Notes */}
                       <div>
                         <label className={labelClass}>Notes</label>
@@ -694,19 +701,19 @@ export default function MemberDetailPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-sm">
                   {member.email && <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-muted-foreground shrink-0" />{member.email}</div>}
                   {member.phone && <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-muted-foreground shrink-0" />{member.phone}</div>}
-                  {member.national_id && (
+                  {!isGroup && member.national_id && (
                     <div className="flex items-center gap-2">
                       <IdCard className="w-4 h-4 text-muted-foreground shrink-0" />
                       <span className="capitalize">{(member.id_type || 'national_id').replace('_', ' ')}</span>: {member.national_id}
                     </div>
                   )}
-                  {member.gender && (
+                  {!isGroup && member.gender && (
                     <div className="flex items-center gap-2">
                       <Users className="w-4 h-4 text-muted-foreground shrink-0" />
                       Gender: <span className="capitalize">{member.gender}</span>
                     </div>
                   )}
-                  {member.date_of_birth && (
+                  {!isGroup && member.date_of_birth && (
                     <div className="flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />
                       DOB: {new Date(member.date_of_birth).toLocaleDateString()}

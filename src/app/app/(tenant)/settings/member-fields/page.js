@@ -139,7 +139,7 @@ export default function MemberFieldsPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Member Field Configuration</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Control which fields appear on the member registration and profile forms. Required fields must be filled in during registration.
+            Control which fields appear on the member registration and profile forms. Required fields must be filled in during registration. Groups are asked only for contact and location fields, never personal details such as National ID.
           </p>
         </div>
         <div className="flex gap-2">

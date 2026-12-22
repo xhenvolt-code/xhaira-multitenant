@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useMarzpayPhoneVerification } from '@/lib/use-marzpay-phone-verification';
 import UgandaAddressInput from '@/components/members/UgandaAddressInput';
 import MemberPhotoEditor from '@/components/members/MemberPhotoEditor';
+import { fieldsForMemberKind } from '@/lib/member-field-validation';
 import { usePermissions } from '@/components/providers/PermissionProvider';
 
 const inputClass = 'w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-ring';
@@ -183,7 +184,7 @@ export default function MemberRegistrationForm({ memberKind = 'individual', onDo
           onChange={(event) => { autoFilledName.current = false; setForm((previous) => ({ ...previous, full_name: event.target.value })); }}
           className={inputClass} />
       </div>
-      {!(memberKind === 'group' && groupNature === 'sub_organization') && fields.map(renderField)}
+      {!(memberKind === 'group' && groupNature === 'sub_organization') && fieldsForMemberKind(fields, memberKind).map(renderField)}
       {memberKind === 'individual' && groupRequirement !== 'disabled' && ['sub_organization', 'both'].includes(groupNature) && <div>
         <label htmlFor="member-group" className="block text-xs font-medium text-muted-foreground mb-1">Group{groupRequirement === 'required' ? ' *' : ''}</label>
         <select id="member-group" value={form.group_id} required={groupRequirement === 'required'}

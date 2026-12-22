@@ -116,7 +116,7 @@ export const organizationGuide = [
         id: 'groups', title: 'Groups', route: '/app/groups', status: 'works', permission: 'View and manage groups',
         summary: 'Shown only when your organization uses groups. A group either has its own accounts or simply gathers members, depending on your policy.',
         steps: [
-          'Register a group from Members, on the Groups tab.',
+          'Register a group from Members, on the Groups tab. Enter the group name and its contact and location details. Personal details such as National ID, gender and date of birth are not asked for a group.',
           'Open the group to rename it, add members or remove them.',
           'If groups hold their own money, use "Open group finance" for balances, deposits and withdrawals.',
         ],

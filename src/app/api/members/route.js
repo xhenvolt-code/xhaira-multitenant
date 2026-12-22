@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPool, query } from '@/lib/db.js';
 import { requirePermission } from '@/lib/permissions.js';
-import { getMemberFields, getMissingRequiredMemberFields, validateMemberFields } from '@/lib/member-config.js';
+import { fieldsForMemberKind, withoutPersonalDetails, getMemberFields, getMissingRequiredMemberFields, validateMemberFields } from '@/lib/member-config.js';
 import { runWithOrganizationContext } from '@/lib/organization-context.js';
 import { generateMemberAccountNumber } from '@/lib/member-account-number.js';
 
@@ -80,8 +80,9 @@ export async function GET(request) {
     const total = parseInt(countResult.rows[0]?.total || 0);
     const fieldConfigs = await getMemberFields(perm.auth.organizationId);
     const members = dataResult.rows.map((member) => {
-      const missingRequiredFields = getMissingRequiredMemberFields(fieldConfigs, member);
-      const missingDocuments = member.missing_required_documents || [];
+      const missingRequiredFields = getMissingRequiredMemberFields(fieldsForMemberKind(fieldConfigs, member.member_kind), member);
+      // Required member documents are a person's papers.
+      const missingDocuments = member.member_kind === 'group' ? [] : member.missing_required_documents || [];
       const hasPrivatePhoto = Boolean(member.photo_public_id);
       const publicMember = { ...member };
       for (const key of ['photo_public_id', 'photo_cloudinary_account', 'photo_format', 'photo_uploaded_at']) delete publicMember[key];
@@ -110,7 +111,9 @@ export async function POST(request) {
     const { auth } = perm;
     return await runWithOrganizationContext(auth.organizationId, async () => {
 
-    const body = await request.json();
+    let body = await request.json();
+    const allFields = await getMemberFields(perm.auth.organizationId);
+    if (body.member_kind === 'group') body = withoutPersonalDetails(allFields, body);
     const {
       // Core
       full_name, first_name, last_name, other_name, email, phone,
@@ -135,7 +138,7 @@ export async function POST(request) {
     if (!['individual', 'group'].includes(member_kind)) {
       return NextResponse.json({ success: false, error: 'Invalid member kind' }, { status: 400 });
     }
-    const configuredFields = await getMemberFields(perm.auth.organizationId);
+    const configuredFields = fieldsForMemberKind(allFields, member_kind);
     const validation = validateMemberFields(configuredFields, { ...body, full_name: resolvedFullName, custom_fields });
     if (validation.error) return NextResponse.json({ success: false, error: validation.error }, { status: 400 });
 
@@ -191,13 +194,13 @@ export async function POST(request) {
        ) RETURNING *`,
       [
         resolvedFullName,
-        first_name || resolvedFullName.split(' ')[0] || null,
-        last_name || resolvedFullName.split(' ').slice(1).join(' ') || null,
+        member_kind === 'group' ? null : first_name || resolvedFullName.split(' ')[0] || null,
+        member_kind === 'group' ? null : last_name || resolvedFullName.split(' ').slice(1).join(' ') || null,
         other_name || null,
         email || null,
         phone || null,
         national_id || null,
-        id_type || 'national_id',
+        member_kind === 'group' ? null : id_type || 'national_id',
         gender || null,
         date_of_birth || null,
         address || null,
